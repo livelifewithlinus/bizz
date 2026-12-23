@@ -1,3 +1,5 @@
+import { biztrackDb } from "./supabase.js";
+
 // Role changes are executed only through owner-checked database RPCs.
 export async function createWorkspaceRole(businessId,name,permissionKeys=[]){
   const {data,error}=await biztrackDb().rpc("create_role",{p_business:businessId,p_name:name,p_permission_keys:permissionKeys});
