@@ -1,7 +1,7 @@
 -- Runtime RLS behavior: owner, authorized employee, restricted employee,
 -- suspended employee and unrelated user. Uses disposable auth fixtures in a rollback.
 begin;
-select plan(10);
+select plan(11);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values
@@ -13,7 +13,7 @@ create temp table bt_fixture(
  business_id uuid, invitation_id uuid, membership_id uuid,
  owner_visible bigint, employee_restricted_visible bigint,
  employee_authorized_visible bigint, employee_revoked_visible bigint,
- employee_suspended_visible bigint, outsider_visible bigint
+ employee_suspended_visible bigint, employee_suspended_workspace_visible bigint, outsider_visible bigint
 );
 grant select,insert,update on pg_temp.bt_fixture to authenticated;
 
@@ -71,6 +71,13 @@ set local role authenticated;
 update bt_fixture set employee_revoked_visible=(select count(*) from biztrack.entries);
 reset role;
 
+update biztrack.businesses set status='suspended' where id=(select business_id from bt_fixture);
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"10000000-0000-4000-8000-000000000002","role":"authenticated","email":"employee@biztrack.test"}',true);
+set local role authenticated;
+update bt_fixture set employee_suspended_workspace_visible=(select count(*) from biztrack.entries);
+reset role;
+update biztrack.businesses set status='active' where id=(select business_id from bt_fixture);
 update biztrack.memberships set status='suspended' where id=(select membership_id from bt_fixture);
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"10000000-0000-4000-8000-000000000002","role":"authenticated","email":"employee@biztrack.test"}',true);
@@ -89,6 +96,7 @@ select is((select employee_restricted_visible from bt_fixture),1::bigint,'restri
 select is((select employee_authorized_visible from bt_fixture),2::bigint,'owner-granted read_all permission expands visibility');
 select is((select employee_revoked_visible from bt_fixture),1::bigint,'owner can revoke employee read_all permission');
 select is((select employee_suspended_visible from bt_fixture),0::bigint,'suspended employee loses access');
+select is((select employee_suspended_workspace_visible from bt_fixture),0::bigint,'suspended workspace blocks employee permissions');
 select is((select outsider_visible from bt_fixture),0::bigint,'unrelated user sees no tenant entries');
 select ok((select business_id is not null from bt_fixture),'owner workspace was created through the protected RPC');
 select ok((select membership_id is not null from bt_fixture),'employee joined only through a valid invitation');
