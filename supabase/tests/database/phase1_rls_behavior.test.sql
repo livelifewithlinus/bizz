@@ -1,7 +1,7 @@
 -- Runtime RLS behavior: owner, authorized employee, restricted employee,
 -- suspended employee and unrelated user. Uses disposable auth fixtures in a rollback.
 begin;
-select plan(14);
+select plan(16);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values
@@ -41,6 +41,14 @@ select biztrack.sync_entry('20000000-0000-4000-8000-000000000001',
  jsonb_build_object('id','30000000-0000-4000-8000-000000000001','business_id',(select business_id from bt_fixture),
  'entry_type','sale','title','Employee sale','amount',125,'currency_code','KES'));
 update bt_fixture set employee_restricted_visible=(select count(*) from biztrack.entries);
+select is((biztrack.sync_entry('20000000-0000-4000-8000-000000000001',
+ jsonb_build_object('id','30000000-0000-4000-8000-000000000001','business_id',(select business_id from bt_fixture),
+ 'entry_type','sale','title','Employee sale','amount',125,'currency_code','KES'))->>'id'),
+ '30000000-0000-4000-8000-000000000001','identical sync retry returns the original entry');
+select throws_ok($select biztrack.sync_entry('20000000-0000-4000-8000-000000000001',
+ jsonb_build_object('id','30000000-0000-4000-8000-000000000001','business_id',(select business_id from bt_fixture),
+ 'entry_type','sale','title','Changed sale','amount',125,'currency_code','KES'))$,
+ 'P0001','Mutation ID reused with different payload','sync rejects a reused mutation ID with a changed payload');
 reset role;
 
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
