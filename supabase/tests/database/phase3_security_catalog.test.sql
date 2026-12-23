@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(13);
 
 select is((select count(*) from pg_class c
  join pg_namespace n on n.oid=c.relnamespace
@@ -43,6 +43,12 @@ select ok(has_function_privilege('authenticated',
 select ok(has_function_privilege('authenticated',
  'biztrack.reverse_product_sale(uuid,uuid,uuid,text)','EXECUTE'),
  'authenticated users can call the guarded product sale reversal RPC');
+
+select ok(has_function_privilege('authenticated',
+ 'biztrack.list_product_sales(uuid,integer)','EXECUTE')
+ and not has_function_privilege('anon',
+ 'biztrack.list_product_sales(uuid,integer)','EXECUTE'),
+ 'sales history RPC is authenticated-only');
 
 select ok(not has_table_privilege('anon','biztrack.inventory_movements','SELECT')
  and not has_table_privilege('anon','biztrack.inventory_movements','INSERT')
