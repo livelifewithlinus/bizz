@@ -1,6 +1,6 @@
 -- Phase 3: employee-side product/sales authorization and tenant isolation.
 begin;
-select plan(24);
+select plan(27);
 
 select ok((select relrowsecurity from pg_class where oid='biztrack.products'::regclass),
   'product catalogue enforces RLS');
@@ -27,7 +27,7 @@ values
 create temp table phase3_employee_fixture(
  business_id uuid, product_id uuid, membership_id uuid, owner_sale_id uuid, sale_result jsonb,
  product_cost numeric, product_stock numeric, own_sales bigint, owner_sales bigint,
- employee_analytics jsonb
+ employee_analytics jsonb, sales_history jsonb
 );
 grant select,insert,update on pg_temp.phase3_employee_fixture to authenticated;
 
@@ -134,7 +134,7 @@ update phase3_employee_fixture set sale_result=biztrack.post_product_sale(
 update phase3_employee_fixture set own_sales=(select count(*) from biztrack.sales where business_id=phase3_employee_fixture.business_id);
 update phase3_employee_fixture set employee_analytics=biztrack.product_sales_analytics(
  business_id,'2026-12-23'::date,'2026-12-23'::date
-);
+), sales_history=biztrack.list_product_sales(business_id,50);
 reset role;
 
 select is((select product_cost from phase3_employee_fixture),null::numeric,
@@ -143,8 +143,8 @@ select is((select product_stock from phase3_employee_fixture),4::numeric,
   'authorized employee can read the product catalogue and stock');
 select is((select (sale_result->>'revenue')::numeric from phase3_employee_fixture),100::numeric,
   'employee sale revenue is derived from the catalogue');
-select is((select (sale_result->>'gross_profit')::numeric from phase3_employee_fixture),60::numeric,
-  'employee sale gross profit is derived from catalogue cost');
+select is((select (sale_result->>'gross_profit')::numeric from phase3_employee_fixture),null::numeric,
+  'employee sale response does not disclose gross profit without inventory.manage');
 select is((select (sale_result->>'created_by')::uuid from phase3_employee_fixture),
   '91000000-0000-4000-8000-000000000002'::uuid,
   'sale actor is the authenticated employee');
@@ -152,6 +152,12 @@ select is((select own_sales from phase3_employee_fixture),1::bigint,
   'employee can see their own posted sale');
 select is((select (employee_analytics->>'revenue')::numeric from phase3_employee_fixture),100::numeric,
   'employee analytics includes their own verified sale');
+select ok(
+ (select employee_analytics->>'gross_profit' is null
+   and sales_history->0->>'gross_profit' is null
+   and sales_history->0->'lines'->0->>'unit_cost' is null
+  from phase3_employee_fixture),
+ 'employee analytics and sales history hide derived and line-level cost data');
 
 -- sales.read_all expands employee reports to the whole workspace; revoking it restores own-only visibility.
 select set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
@@ -168,10 +174,12 @@ select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-00000000
 set local role authenticated;
 update phase3_employee_fixture set employee_analytics=biztrack.product_sales_analytics(
  business_id,'2026-12-23'::date,'2026-12-23'::date
-);
+), sales_history=biztrack.list_product_sales(business_id,50);
 reset role;
 select is((select (employee_analytics->>'revenue')::numeric from phase3_employee_fixture),150::numeric,
   'employee with sales.read_all can report on all workspace sales');
+select is((select jsonb_array_length(sales_history) from phase3_employee_fixture),2,
+  'employee with sales.read_all can see all workspace sale records');
 
 select set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-000000000001","role":"authenticated","email":"phase3-owner@biztrack.test"}',true);
@@ -187,7 +195,7 @@ select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-00000000
 set local role authenticated;
 update phase3_employee_fixture set employee_analytics=biztrack.product_sales_analytics(
  business_id,'2026-12-23'::date,'2026-12-23'::date
-);
+), sales_history=biztrack.list_product_sales(business_id,50);
 -- Nairobi is UTC+3: this sale's UTC date is Dec 23 but its workspace date is Dec 24.
 select biztrack.post_product_sale(
  (select business_id from phase3_employee_fixture),
