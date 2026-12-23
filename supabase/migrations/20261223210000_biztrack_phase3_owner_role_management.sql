@@ -76,7 +76,7 @@ declare v_owner uuid;
 begin
   select owner_id into v_owner from biztrack.businesses where id = new.business_id;
   insert into biztrack.member_roles(business_id, membership_id, role_id, assigned_by)
-  values(new.business_id, new.id, new.role_id, coalesce(auth.uid(), v_owner))
+  values(new.business_id, new.id, new.role_id, v_owner)
   on conflict (membership_id, role_id) do nothing;
   return new;
 end
@@ -403,7 +403,7 @@ begin
   for update;
   if not found then raise exception 'Custom workspace role not found'; end if;
   if exists(select 1 from biztrack.memberships where business_id=p_business and role_id=p_role and status<>'removed')
-     or exists(select 1 from biztrack.member_roles where business_id=p_business and role_id=p_role)
+     or exists(select 1 from biztrack.member_roles mr join biztrack.memberships m on m.id=mr.membership_id where mr.business_id=p_business and mr.role_id=p_role and m.status<>'removed')
      or exists(select 1 from biztrack.invitations where business_id=p_business and role_id=p_role and status='pending') then
     raise exception 'Reassign employees and invitations before archiving this role';
   end if;
