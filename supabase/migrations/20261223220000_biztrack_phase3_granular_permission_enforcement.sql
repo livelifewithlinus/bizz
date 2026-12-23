@@ -152,7 +152,11 @@ begin
     if v_receipt.actor_id<>auth.uid() or v_receipt.request_payload is distinct from v_payload then
       raise exception 'Mutation ID reused with different payload';
     end if;
-    return v_receipt.result;
+    v_show_profit:=biztrack_private.is_owner(p_business)
+      or biztrack_private.can(p_business,'inventory.manage')
+      or biztrack_private.can(p_business,'reports.profit.read');
+    return case when v_show_profit then v_receipt.result
+      else v_receipt.result || jsonb_build_object('gross_profit',null) end;
   end if;
 
   select currency_code into v_currency from biztrack.businesses
