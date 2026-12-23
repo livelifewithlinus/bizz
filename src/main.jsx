@@ -61,14 +61,17 @@ function App(){
     (async()=>{
       try{
         if(navigator.onLine)await syncQueuedEntries(supabase,activeWorkspaceId);
-        const [{data,error},queued]=await Promise.all([
-          biztrackDb().from("entries").select("id,entry_type,title,category,amount,note,occurred_at,created_by,status").eq("business_id",activeWorkspaceId).order("occurred_at",{ascending:false}),
-          getQueuedEntries()
-        ]);
-        if(error)throw error;
-        if(!alive)return;
-        const server=(data||[]).map(x=>({id:x.id,type:x.entry_type,title:x.title,category:x.category,amount:Number(x.amount)||0,note:x.note||"",date:x.occurred_at,createdBy:x.created_by===user.id?"You":"Team member"}));
+        const queued=await getQueuedEntries();
         const pending=queued.filter(x=>x.businessId===activeWorkspaceId&&x.status!=="synced").map(x=>({id:x.recordId,...x.payload,type:x.payload.entry_type,date:x.payload.occurred_at,createdBy:"You",amount:Number(x.payload.amount)||0}));
+        let server=[];
+        if(navigator.onLine){
+          try{
+            const {data,error}=await biztrackDb().from("entries").select("id,entry_type,title,category,amount,note,occurred_at,created_by,status").eq("business_id",activeWorkspaceId).order("occurred_at",{ascending:false});
+            if(error)throw error;
+            server=(data||[]).map(x=>({id:x.id,type:x.entry_type,title:x.title,category:x.category,amount:Number(x.amount)||0,note:x.note||"",date:x.occurred_at,createdBy:x.created_by===user.id?"You":"Team member"}));
+          }catch(fetchError){console.warn("BizTrack is showing the local outbox while cloud data is unavailable:",fetchError)}
+        }
+        if(!alive)return;
         const ids=new Set(server.map(x=>x.id));
         setEntries([...pending.filter(x=>!ids.has(x.id)),...server]);
       }catch(error){console.error("BizTrack cloud load:",error)}
