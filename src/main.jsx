@@ -4,6 +4,7 @@ import { Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, BriefcaseBusine
 import "./styles.css";
 import { supabase, supabaseConfigured, biztrackDb, createWorkspace, getMyWorkspaces, signIn, signUp } from "./lib/supabase.js";
 import { queueEntry, getQueuedEntries, syncQueuedEntries } from "./lib/offlineQueue.js";
+import { createEmployeeInvitation, acceptEmployeeInvitation, getWorkspaceTeam, setEmployeeStatus, setEmployeePermission } from "./lib/supabase.js";
 
 const starter = [
   {id:"1",type:"sale",title:"Walk-in sale",category:"Sales",amount:12500,note:"Daily counter sales",date:new Date().toISOString(),createdBy:"You"},
@@ -32,6 +33,14 @@ function App(){
   const [newBusinessName,setNewBusinessName] = useState("");
   const [workspaces,setWorkspaces] = useState([]);
   const [activeWorkspaceId,setActiveWorkspaceId] = useState("");
+  const [inviteToken] = useState(()=>new URLSearchParams(window.location.search).get("invite")||"");
+  const [invitePending,setInvitePending] = useState(()=>Boolean(new URLSearchParams(window.location.search).get("invite")));
+  const [team,setTeam] = useState([]);
+  const [teamRoles,setTeamRoles] = useState([]);
+  const [inviteEmail,setInviteEmail] = useState("");
+  const [inviteRoleId,setInviteRoleId] = useState("");
+  const [inviteUrl,setInviteUrl] = useState("");
+  const [teamBusy,setTeamBusy] = useState(false);
   const [form,setForm] = useState({type:"sale",title:"",category:"Sales",amount:"",note:"",date:new Date().toISOString().slice(0,10)});
   useEffect(()=>{if(!supabaseConfigured)localStorage.setItem("biztrack.entries",JSON.stringify(entries))},[entries]);
   useEffect(()=>{const up=()=>setOnline(true),down=()=>setOnline(false);addEventListener("online",up);addEventListener("offline",down);if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});return()=>{removeEventListener("online",up);removeEventListener("offline",down)}},[]);
@@ -82,6 +91,26 @@ function App(){
     })();
     return()=>{alive=false};
   },[user,activeWorkspaceId,online]);
+  useEffect(()=>{
+    if(!supabaseConfigured||!user||!inviteToken||!invitePending)return;
+    let alive=true;
+    (async()=>{
+      try{
+        const businessId=await acceptEmployeeInvitation(inviteToken);
+        if(!alive)return;
+        window.history.replaceState({},document.title,window.location.pathname);
+        const rows=await getMyWorkspaces();
+        if(!alive)return;
+        setWorkspaces(rows);
+        setActiveWorkspaceId(businessId);
+        const joined=rows.find(x=>x.id===businessId);
+        if(joined){setBusiness(joined.name);setCurrency(joined.currency_code||"KES")}
+        setInvitePending(false);
+        setAuthError("");
+      }catch(error){if(alive){setAuthError(error.message||"Invitation could not be accepted");setInvitePending(false)}}
+    })();
+    return()=>{alive=false};
+  },[user,inviteToken,invitePending]);
   async function submitAuth(e){e.preventDefault();setAuthError("");try{if(authMode==="signin"){const result=await signIn(authEmail,authPassword);setUser(result.user)}else{const result=await signUp(authEmail,authPassword,authName);if(!result.session)setAuthError("Check your email to confirm your account, then sign in.");else setUser(result.user)}}catch(error){setAuthError(error.message||"Authentication failed")}}
   async function makeWorkspace(e){e.preventDefault();setAuthError("");try{const id=await createWorkspace(newBusinessName,currency);const rows=await getMyWorkspaces();setWorkspaces(rows);setActiveWorkspaceId(id);setBusiness(newBusinessName);localStorage.setItem("biztrack.activeWorkspace",id)}catch(error){setAuthError(error.message||"Could not create workspace")}}
   async function signOut(){await supabase.auth.signOut();setUser(null);setActiveWorkspaceId("");setWorkspaces([])}
@@ -96,8 +125,33 @@ function App(){
   const nav=[["Overview",LayoutDashboard],["Entries",Activity],["Reports",BarChart3],["Inventory",ShoppingBag],["Settings",Settings]];
   const activeWorkspace=workspaces.find(w=>w.id===activeWorkspaceId);
   const isOwner=!supabaseConfigured||activeWorkspace?.owner_id===user?.id;
+  useEffect(()=>{
+    if(!supabaseConfigured||!user||!activeWorkspaceId||!isOwner)return;
+    let alive=true;
+    setTeamBusy(true);
+    getWorkspaceTeam(activeWorkspaceId).then(result=>{if(alive){setTeam(result.members);setTeamRoles(result.roles);if(!inviteRoleId&&result.roles[0])setInviteRoleId(result.roles[0].id)}})
+      .catch(error=>{if(alive)setAuthError(error.message||"Could not load team")})
+      .finally(()=>{if(alive)setTeamBusy(false)});
+    return()=>{alive=false};
+  },[user,activeWorkspaceId,isOwner]);
+  async function sendEmployeeInvite(e){
+    e.preventDefault();setAuthError("");setInviteUrl("");
+    try{const roleId=inviteRoleId||teamRoles[0]?.id;if(!roleId)throw new Error("No employee role is available for this workspace.");const result=await createEmployeeInvitation(activeWorkspaceId,inviteEmail,roleId);setInviteUrl(result.inviteUrl);setInviteEmail("")}
+    catch(error){setAuthError(error.message||"Invitation could not be created")}
+  }
+  async function changeEmployeeStatus(member,status){
+    setAuthError("");
+    try{await setEmployeeStatus(activeWorkspaceId,member.id,status);const result=await getWorkspaceTeam(activeWorkspaceId);setTeam(result.members)}
+    catch(error){setAuthError(error.message||"Member status could not be changed")}
+  }
+  async function toggleEmployeeReadAll(member){
+    setAuthError("");
+    try{await setEmployeePermission(activeWorkspaceId,member.id,"entries.read_all",!member.canReadAll);const result=await getWorkspaceTeam(activeWorkspaceId);setTeam(result.members)}
+    catch(error){setAuthError(error.message||"Employee permission could not be changed")}
+  }
   if(supabaseConfigured&&!authReady)return <div className="auth-screen"><div className="auth-card"><h1>BizTrack</h1><p>Securing your workspace…</p></div></div>;
   if(supabaseConfigured&&!user)return <div className="auth-screen"><form className="auth-card" onSubmit={submitAuth}><div className="brandmark"><Activity size={22}/></div><div className="eyebrow">BUSINESS, IN CONTROL.</div><h1>{authMode==="signin"?"Welcome back":"Create your account"}</h1><p>Sign in to access your business workspace, or create a free account.</p>{authMode==="signup"&&<input required placeholder="Your full name" value={authName} onChange={e=>setAuthName(e.target.value)}/>}<input required type="email" placeholder="Email address" value={authEmail} onChange={e=>setAuthEmail(e.target.value)}/><input required type="password" minLength="8" placeholder="Password (at least 8 characters)" value={authPassword} onChange={e=>setAuthPassword(e.target.value)}/>{authError&&<p className="form-error">{authError}</p>}<button className="primary submit-btn">{authMode==="signin"?"Sign in":"Create free account"}</button><button type="button" className="text-btn" onClick={()=>{setAuthMode(authMode==="signin"?"signup":"signin");setAuthError("")}}>{authMode==="signin"?"New to BizTrack? Create an account":"Already registered? Sign in"}</button></form></div>;
+  if(supabaseConfigured&&user&&!activeWorkspaceId&&invitePending)return <div className="auth-screen"><div className="auth-card"><h1>Joining workspace…</h1><p>Verifying your invitation and setting up access.</p>{authError&&<p className="form-error">{authError}</p>}</div></div>;
   if(supabaseConfigured&&user&&!activeWorkspaceId)return <div className="auth-screen"><form className="auth-card" onSubmit={makeWorkspace}><div className="brandmark"><BriefcaseBusiness size={22}/></div><div className="eyebrow">YOUR FIRST WORKSPACE</div><h1>Set up your business</h1><p>Create a workspace to start recording sales, expenses and activity. Employees can join by invitation.</p><input required minLength="1" maxLength="120" placeholder="Business or workspace name" value={newBusinessName} onChange={e=>setNewBusinessName(e.target.value)}/><select value={currency} onChange={e=>setCurrency(e.target.value)}><option value="KES">KES — Kenyan Shilling</option><option value="USD">USD — US Dollar</option><option value="GBP">GBP — Pound Sterling</option><option value="EUR">EUR — Euro</option></select>{authError&&<p className="form-error">{authError}</p>}<button className="primary submit-btn">Create workspace</button><button type="button" className="text-btn" onClick={signOut}>Sign out</button></form></div>;
   return <div className="app">
     <aside className="sidebar"><div className="brand"><div className="brandmark"><Activity size={21}/></div><div><b>BizTrack</b><small>BUSINESS, IN CONTROL.</small></div></div>
