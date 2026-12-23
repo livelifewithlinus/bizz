@@ -112,6 +112,7 @@ returns boolean language sql stable security definer set search_path=pg_catalog,
 as $$
  select biztrack_private.is_owner(p_business) or exists(
  select 1 from biztrack.memberships m
+ join biztrack.businesses b on b.id=m.business_id and b.status='active'
  join biztrack.permissions p on p.permission_key=p_key
  left join biztrack.role_permissions rp on rp.role_id=m.role_id and rp.permission_id=p.id
  left join biztrack.member_permissions mp on mp.membership_id=m.id and mp.permission_id=p.id
