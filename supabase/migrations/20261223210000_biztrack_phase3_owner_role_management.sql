@@ -168,7 +168,6 @@ with role_defaults(role_name, permission_key) as (
     ('Manager','sales.create'),
     ('Manager','sales.read_own'),
     ('Manager','sales.read_all'),
-    ('Manager','sales.correct'),
     ('Manager','expenses.create'),
     ('Manager','expenses.read_own'),
     ('Manager','expenses.read_all'),
@@ -179,7 +178,6 @@ with role_defaults(role_name, permission_key) as (
     ('Manager','inventory.adjust'),
     ('Manager','products.read'),
     ('Manager','products.create'),
-    ('Manager','products.update'),
     ('Manager','entries.create'),
     ('Manager','entries.read_own'),
     ('Manager','entries.read_all'),
@@ -191,15 +189,12 @@ with role_defaults(role_name, permission_key) as (
     ('Inventory Manager','inventory.adjust'),
     ('Inventory Manager','products.read'),
     ('Inventory Manager','products.create'),
-    ('Inventory Manager','products.update'),
-    ('Inventory Manager','products.archive'),
     ('Accountant','sales.read_all'),
     ('Accountant','expenses.read_all'),
     ('Accountant','reports.read'),
     ('Accountant','reports.revenue.read'),
     ('Accountant','reports.costs.read'),
     ('Accountant','reports.profit.read'),
-    ('Accountant','reports.expenses.read')
 )
 insert into biztrack.role_permissions(role_id, permission_id)
 select r.id, p.id
@@ -246,7 +241,7 @@ begin
       ('Supervisor','entries.create'),('Supervisor','entries.read_own'),('Supervisor','entries.read_all'),
       ('Supervisor','inventory.read'),
       ('Manager','sales.create'),('Manager','sales.read_own'),('Manager','sales.read_all'),
-      ('Manager','sales.correct'),('Manager','expenses.create'),('Manager','expenses.read_own'),
+('Manager','expenses.create'),('Manager','expenses.read_own'),
       ('Manager','expenses.read_all'),('Manager','payments.create'),('Manager','inventory.read'),
       ('Manager','inventory.manage'),('Manager','inventory.receive'),('Manager','inventory.adjust'),
       ('Manager','products.read'),('Manager','products.create'),('Manager','products.update'),
@@ -255,10 +250,9 @@ begin
       ('Inventory Manager','inventory.read'),('Inventory Manager','inventory.manage'),
       ('Inventory Manager','inventory.receive'),('Inventory Manager','inventory.adjust'),
       ('Inventory Manager','products.read'),('Inventory Manager','products.create'),
-      ('Inventory Manager','products.update'),('Inventory Manager','products.archive'),
       ('Accountant','sales.read_all'),('Accountant','expenses.read_all'),('Accountant','reports.read'),
       ('Accountant','reports.revenue.read'),('Accountant','reports.costs.read'),
-      ('Accountant','reports.profit.read'),('Accountant','reports.expenses.read')
+      ('Accountant','reports.profit.read')
   )
   insert into biztrack.role_permissions(role_id, permission_id)
   select r.id, p.id
