@@ -111,7 +111,7 @@ export default function FormWorkspace({ businessId, userId, isOwner, online }) {
       const formId = uid();
       const definition = { fields: fields.map(({ id, label, type, required }) => ({ id, label: label.trim(), type, required: Boolean(required) })) };
       if (online && userId) {
-        const { data, error } = await biztrackDb().rpc("save_form_definition", { p_form_id: formId, p_title: title.trim(), p_definition: definition, p_publish: publish });
+        const { data, error } = await biztrackDb().rpc("save_form_definition", { p_business_id: businessId, p_form_id: formId, p_title: title.trim(), p_definition: definition, p_publish: publish });
         if (error) throw error;
         const version = data?.version || 1;
         const { data: versionRow, error: versionError } = await biztrackDb().from("form_versions").select("id").eq("form_id", formId).eq("version", version).single();
