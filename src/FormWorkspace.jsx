@@ -126,6 +126,25 @@ export default function FormWorkspace({ businessId, userId, isOwner, online }) {
     finally { setBusy(false); }
   };
 
+  const publishDraft = async (form) => {
+    if (!online || !userId) { setMessage("Connect to the internet to publish this saved draft."); return; }
+    setBusy(true); setMessage("");
+    try {
+      const definition = { fields: form.fields };
+      const { data, error } = await biztrackDb().rpc("save_form_definition", {
+        p_business_id: businessId, p_form_id: form.id, p_title: form.title,
+        p_definition: definition, p_publish: true
+      });
+      if (error) throw error;
+      const { data: versionRow, error: versionError } = await biztrackDb().from("form_versions").select("id").eq("form_id", form.id).eq("version", data.version).single();
+      if (versionError) throw versionError;
+      await localPut({ ...form, versionId: versionRow.id, version: data.version, status: "published", localOnly: false });
+      await refresh();
+      setMessage("Form published to this workspace.");
+    } catch (error) { setMessage(error.message || "Draft could not be published."); }
+    finally { setBusy(false); }
+  };
+
   const saveSubmission = async (event) => {
     event.preventDefault();
     if (!selected) return;
@@ -151,7 +170,7 @@ export default function FormWorkspace({ businessId, userId, isOwner, online }) {
     {message && <div className="forms-message" role="status">{message}</div>}
     {mode === "create" && <section className="panel form-builder"><div className="form-builder-head"><h3>New form</h3><button className="text-btn" onClick={() => setMode("list")}>Cancel</button></div><label>Form name</label><input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Daily sales record" maxLength="120"/>{fields.map((field, index) => <div className="form-field-editor" key={field.id}><input aria-label={"Field "+(index+1)+" label"} value={field.label} onChange={e => setFields(current => current.map(x => x.id === field.id ? { ...x, label: e.target.value } : x))} placeholder="Question or field label"/><select value={field.type} onChange={e => setFields(current => current.map(x => x.id === field.id ? { ...x, type: e.target.value } : x))}><option value="text">Short text</option><option value="long_text">Long text</option><option value="number">Number</option><option value="date">Date</option><option value="yes_no">Yes / No</option></select><label className="field-required"><input type="checkbox" checked={field.required} onChange={e => setFields(current => current.map(x => x.id === field.id ? { ...x, required: e.target.checked } : x))}/> Required</label></div>)}<div className="form-builder-actions"><button type="button" className="subtle-btn" onClick={addField}>Add question</button><button type="button" className="primary" disabled={busy} onClick={() => saveForm(true)}>Publish form</button></div><p className="muted-note">Publishing requires an internet connection. Offline-created drafts stay on this device until published.</p></section>}
     {mode === "fill" && selected && <form className="panel form-fill" onSubmit={saveSubmission}><div className="form-builder-head"><div><h3>{selected.title}</h3><small>Version {selected.version || "local draft"} · Saves on this device first</small></div><button type="button" className="text-btn" onClick={() => setMode("list")}>Cancel</button></div>{selected.fields.map(field => <label className="form-answer" key={field.id}>{field.label}{field.required && " *"}{field.type === "long_text" ? <textarea required={field.required} rows="3" value={answers[field.id] || ""} onChange={e => setAnswers(x => ({ ...x, [field.id]: e.target.value }))}/> : field.type === "yes_no" ? <select required={field.required} value={answers[field.id] || ""} onChange={e => setAnswers(x => ({ ...x, [field.id]: e.target.value }))}><option value="">Choose…</option><option value="yes">Yes</option><option value="no">No</option></select> : <input required={field.required} type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"} value={answers[field.id] || ""} onChange={e => setAnswers(x => ({ ...x, [field.id]: e.target.value }))}/>}</label>)}<button className="primary" type="submit"><Send size={15}/> Save submission</button></form>}
-    {mode === "list" && <div className="forms-list">{forms.filter(f => f.status === "published").map(form => <button className="form-card" key={form.id} onClick={() => { setSelected(form); setAnswers({}); setMode("fill"); }}><span className="form-card-icon"><FilePlus2 size={18}/></span><span><b>{form.title}</b><small>{form.fields.length} questions · Version {form.version || "cached"}</small></span><span className="form-open">Open →</span></button>)}{forms.filter(f => f.status === "published").length === 0 && <div className="empty"><FilePlus2 size={22}/><b>No published forms yet</b><p>{isOwner ? "Create and publish your first form while connected." : "Ask the owner to publish a form for this workspace."}</p></div>}</div>}
+    {mode === "list" && <div className="forms-list">{forms.map(form => form.status === "published" ? <button className="form-card" key={form.id} onClick={() => { setSelected(form); setAnswers({}); setMode("fill"); }}><span className="form-card-icon"><FilePlus2 size={18}/></span><span><b>{form.title}</b><small>{form.fields.length} questions · Version {form.version || "cached"}</small></span><span className="form-open">Open →</span></button> : <div className="form-card" key={form.id}><span className="form-card-icon"><FilePlus2 size={18}/></span><span><b>{form.title}</b><small>Unpublished draft · {form.fields.length} questions</small></span><button className="subtle-btn" disabled={!online || busy || !isOwner} onClick={() => publishDraft(form)}>Publish</button></div>)}{forms.length === 0 && <div className="empty"><FilePlus2 size={22}/><b>No forms yet</b><p>{isOwner ? "Create your first form. Published forms can be completed offline." : "Ask the owner to publish a form for this workspace."}</p></div>}</div>}
     <div className="forms-footnote"><Check size={15}/> Submissions are stored locally first. Google Forms is online-only; it is not used for offline capture.</div>
   </div>;
 }
