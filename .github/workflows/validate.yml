@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: npm test
       - run: npm run build
 
   database:
@@ -28,3 +29,7 @@ jobs:
       - run: npx --yes supabase@3.7.0 start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor
       - run: npx --yes supabase@3.7.0 db reset --local
       - run: npx --yes supabase@3.7.0 test db
+      - name: Install PostgreSQL client tools for concurrency validation
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Verify concurrent stock depletion
+        run: bash supabase/tests/concurrency/run_stock_depletion.sh
