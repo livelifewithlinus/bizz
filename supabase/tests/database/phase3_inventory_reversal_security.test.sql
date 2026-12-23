@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(16);
 
 select has_function('biztrack','record_inventory_movement',
  array['uuid','uuid','uuid','text','numeric','text','text'],
@@ -77,7 +77,7 @@ update phase3_inventory_fixture set analytics=biztrack.product_sales_analytics(
  business_id,'2026-12-23'::date,'2026-12-23'::date
 );
 select is((select stock_on_hand from biztrack.list_sales_products(
- (select business_id from phase3_inventory_fixture)
+ (select business_id from phase3_inventory_fixture))
  where id=(select product_id from phase3_inventory_fixture)),15::numeric,
  'sale reversal restores sold stock exactly once');
 select is((select status from biztrack.sales where id=(select sale_id from phase3_inventory_fixture)),
