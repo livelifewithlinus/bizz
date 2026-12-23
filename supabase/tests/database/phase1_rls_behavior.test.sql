@@ -10,7 +10,7 @@ values
  ('10000000-0000-4000-8000-000000000003','authenticated','authenticated','outsider@biztrack.test','',now(),'{}','{}',now(),now());
 
 create temp table bt_fixture(
- business_id uuid, invitation_id uuid, membership_id uuid, reversal_id uuid,
+ business_id uuid, invitation_id uuid, membership_id uuid, reversal_id uuid, repeated_reversal_id uuid,
  owner_visible bigint, employee_restricted_visible bigint,
  employee_authorized_visible bigint, employee_revoked_visible bigint,
  employee_suspended_visible bigint, employee_suspended_workspace_visible bigint, outsider_visible bigint
@@ -63,8 +63,9 @@ select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001'
 select set_config('request.jwt.claims','{"sub":"10000000-0000-4000-8000-000000000001","role":"authenticated","email":"owner@biztrack.test"}',true);
 set local role authenticated;
 select biztrack.set_member_permission((select business_id from bt_fixture),(select membership_id from bt_fixture),'entries.read_all',false);
-update bt_fixture set reversal_id=biztrack.reverse_entry(business_id,'30000000-0000-4000-8000-000000000002','Duplicate test reversal','40000000-0000-4000-8000-000000000001');
-select is((select reversal_id from bt_fixture),biztrack.reverse_entry((select business_id from bt_fixture),'30000000-0000-4000-8000-000000000002','Duplicate test reversal','40000000-0000-4000-8000-000000000001'),'repeated reversal mutation returns the original reversal');
+update bt_fixture set
+ reversal_id=biztrack.reverse_entry(business_id,'30000000-0000-4000-8000-000000000002','Duplicate test reversal','40000000-0000-4000-8000-000000000001'),
+ repeated_reversal_id=biztrack.reverse_entry(business_id,'30000000-0000-4000-8000-000000000002','Duplicate test reversal','40000000-0000-4000-8000-000000000001');
 reset role;
 
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
@@ -104,6 +105,7 @@ select is((select employee_revoked_visible from bt_fixture),1::bigint,'owner can
 select is((select employee_suspended_visible from bt_fixture),0::bigint,'suspended employee loses access');
 select is((select employee_suspended_workspace_visible from bt_fixture),0::bigint,'suspended workspace blocks employee permissions');
 select is((select outsider_visible from bt_fixture),0::bigint,'unrelated user sees no tenant entries');
+select is((select reversal_id from bt_fixture),(select repeated_reversal_id from bt_fixture),'repeated reversal mutation returns the original reversal');
 select is((select count(*) from biztrack.financial_reversals where business_id=(select business_id from bt_fixture)),1::bigint,'duplicate reversal mutation creates one reversal');
 select is((select status from biztrack.entries where id='30000000-0000-4000-8000-000000000002'),'reversed','financial reversal marks original entry reversed');
 select ok((select business_id is not null from bt_fixture),'owner workspace was created through the protected RPC');
