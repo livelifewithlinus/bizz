@@ -45,6 +45,7 @@ insert into biztrack.permissions(permission_key,description) values
  ('expenses.create','Create expenses'),('expenses.read_own','Read own expenses'),('expenses.read_all','Read all expenses'),
  ('payments.create','Create payments'),('forms.submit','Submit assigned forms'),
  ('inventory.read','Read inventory'),('inventory.manage','Manage inventory'),
+ ('entries.create','Create quick entries'),('entries.read_own','Read own quick entries'),('entries.read_all','Read all quick entries'),('entries.correct','Correct quick entries'),
  ('reports.read','Read reports'),('members.manage','Manage employees and invitations'),('settings.manage','Manage workspace settings')
 on conflict(permission_key) do nothing;
 
@@ -561,6 +562,19 @@ begin
  values(p_business,auth.uid(),'member.permission_changed','membership',p_membership,jsonb_build_object('permission',p_permission,'granted',p_granted));
 end $$;
 
+create or replace function biztrack.set_member_status(p_business uuid,p_membership uuid,p_status text)
+returns void language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $
+declare v_user uuid;
+begin
+ if not biztrack_private.is_owner(p_business) then raise exception 'Owner permission required'; end if;
+ if p_status not in ('active','suspended','removed') then raise exception 'Invalid membership status'; end if;
+ select user_id into v_user from biztrack.memberships where id=p_membership and business_id=p_business for update;
+ if not found then raise exception 'Membership not found'; end if;
+ update biztrack.memberships set status=p_status,updated_at=now() where id=p_membership;
+ insert into biztrack.audit_logs(business_id,actor_id,action,entity_type,entity_id,metadata)
+ values(p_business,auth.uid(),'member.status_changed','membership',p_membership,jsonb_build_object('status',p_status,'member_user_id',v_user));
+end $;
+
 create or replace function biztrack.reverse_entry(p_business uuid,p_entry uuid,p_reason text,p_client_record_id uuid)
 returns uuid language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $$
 declare v_entry biztrack.entries%rowtype; v_id uuid;
@@ -609,8 +623,8 @@ begin
 end $$;
 
 revoke all on function biztrack.create_invitation(uuid,text,uuid,text,interval),biztrack.accept_invitation(text),biztrack.revoke_invitation(uuid),
- biztrack.set_member_permission(uuid,uuid,text,boolean),biztrack.reverse_entry(uuid,uuid,text,uuid),biztrack.sync_entry(uuid,jsonb) from public,anon;
+ biztrack.set_member_permission(uuid,uuid,text,boolean),biztrack.set_member_status(uuid,uuid,text),biztrack.reverse_entry(uuid,uuid,text,uuid),biztrack.sync_entry(uuid,jsonb) from public,anon;
 grant execute on function biztrack.create_invitation(uuid,text,uuid,text,interval),biztrack.accept_invitation(text),biztrack.revoke_invitation(uuid),
- biztrack.set_member_permission(uuid,uuid,text,boolean),biztrack.reverse_entry(uuid,uuid,text,uuid),biztrack.sync_entry(uuid,jsonb) to authenticated;
+ biztrack.set_member_permission(uuid,uuid,text,boolean),biztrack.set_member_status(uuid,uuid,text),biztrack.reverse_entry(uuid,uuid,text,uuid),biztrack.sync_entry(uuid,jsonb) to authenticated;
 
 commit;
