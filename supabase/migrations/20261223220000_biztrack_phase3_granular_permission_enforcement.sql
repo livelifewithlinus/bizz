@@ -84,7 +84,7 @@ begin
   end if;
   return query
     select p.id,p.name,p.sku,p.unit,p.selling_price,
-      case when biztrack_private.is_owner(p_business) or biztrack_private.can(p_business,'inventory.manage')
+      case when biztrack_private.is_owner(p_business)
           or biztrack_private.can(p_business,'reports.costs.read') then p.cost_price else null end,
       coalesce(sum(im.quantity),0)::numeric(19,4),p.is_active
     from biztrack.products p
@@ -205,7 +205,6 @@ begin
   end loop;
 
   v_show_profit:=biztrack_private.is_owner(p_business)
-    or biztrack_private.can(p_business,'inventory.manage')
     or biztrack_private.can(p_business,'reports.profit.read');
   v_result:=jsonb_build_object('sale_id',v_sale,'business_id',p_business,'created_by',auth.uid(),
     'occurred_at',p_occurred_at,'currency_code',v_currency,'revenue',v_total,
@@ -310,7 +309,6 @@ begin
     or biztrack_private.can(p_business,'reports.profit.read');
 
   v_show_costs:=biztrack_private.is_owner(p_business)
-    or biztrack_private.can(p_business,'inventory.manage')
     or biztrack_private.can(p_business,'reports.costs.read');
 
   select coalesce(jsonb_agg(x.row_data order by x.occurred_at desc),'[]'::jsonb)
