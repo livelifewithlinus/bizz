@@ -1,6 +1,6 @@
 -- BizTrack Phase 3: multi-role assignment, explicit overrides and owner-only role administration.
 begin;
-select plan(24);
+select plan(26);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values
@@ -59,6 +59,10 @@ select throws_ok($test$select biztrack.assign_member_roles((select business_id f
  'P0001','Owner permission required','employee cannot assign roles');
 select throws_ok($test$select biztrack.set_role_permissions((select business_id from bt_role_fixture),(select custom_role from bt_role_fixture),array[]::text[])$test$,
  'P0001','Owner permission required','employee cannot edit role permissions');
+select throws_ok($test$select biztrack.clear_member_permission((select business_id from bt_role_fixture),(select membership_id from bt_role_fixture),'reports.profit.read')$test$,
+ 'P0001','Owner permission required','employee cannot clear their own permission overrides');
+select throws_ok($test$select biztrack.archive_role((select business_id from bt_role_fixture),(select custom_role from bt_role_fixture))$test$,
+ 'P0001','Owner permission required','employee cannot archive workspace roles');
 reset role;
 
 -- Remove the broad inventory permission to prove the narrower RPC permissions work.
