@@ -6,6 +6,10 @@ begin;
 -- insert arbitrary rows directly; all writes go through permission-checked RPCs.
 revoke insert, update, delete on biztrack.inventory_movements from anon, authenticated;
 drop policy if exists inventory_insert on biztrack.inventory_movements;
+-- Product sales are written and corrected only by trusted transactional RPCs.
+-- Direct table updates could void a sale without restoring stock or rewrite historical totals.
+revoke insert, update, delete on biztrack.sales from anon, authenticated;
+revoke insert, update, delete on biztrack.sale_items from anon, authenticated;
 
 create or replace function biztrack.record_inventory_movement(
   p_business uuid,
