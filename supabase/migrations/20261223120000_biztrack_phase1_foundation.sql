@@ -477,8 +477,7 @@ create table biztrack.entries(
  created_by uuid not null references biztrack.profiles(id), client_record_id uuid not null,
  entry_type text not null check(entry_type in ('sale','expense','activity')),
  title text not null check(length(trim(title)) between 1 and 200), category text not null default 'General',
- amount numeric(19,4), currency_code text not null check(currency_code ~ '^[A-Z]{3}
-),
+ amount numeric(19,4), currency_code text not null check(currency_code ~ '^[A-Z]{3}$'),
  note text, occurred_at timestamptz not null default now(),
  status text not null default 'posted' check(status in ('posted','reversed')), created_at timestamptz not null default now(),
  unique(business_id,id), unique(business_id,client_record_id),
