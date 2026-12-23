@@ -1,30 +1,41 @@
 # BizTrack
 
-A mobile-first business activity tracker for recording sales, expenses and general activity.
+**Your business. Every record. One system.**
 
-## Current MVP
-- Responsive dashboard with sales, expenses, net position and entry counts.
-- Quick entry for sales, expenses and activities.
-- Search and filter entries.
-- CSV export.
-- Configurable display currency and workspace label.
-- Optional inventory module switch.
-- Installable PWA shell and basic offline app-shell caching.
-- Entries are persisted in browser local storage.
+BizTrack is an always-free, mobile-first, offline-first business tracker for businesses of any kind.
 
-## Important limitations
-This first deployed MVP is **single-device and local-only**. It does not yet include authentication, multi-business cloud workspaces, employee invitations and permissions, shared records, server-side reports, or automatic cross-device/offline-to-cloud synchronization. Browser storage can be cleared and must not be treated as a secure backup. Do not use this version as the sole source of important financial records.
+## Approved product requirements
+- Public account registration; invitations are required to join an existing business.
+- Owners can create and manage multiple independent workspaces.
+- An employee belongs to one business only.
+- Owners invite employees and control their permissions.
+- Quick-entry sales and activity forms; owners can also create custom forms.
+- Employees see their own entries; owners see every record in their workspace.
+- Inventory is optional and enabled per workspace.
+- Automatic reports and custom date ranges.
+- Offline records are saved locally and automatically synchronized when connectivity returns.
+- The product is always free.
 
-## Run locally
-```bash
-npm install
-npm run dev
-```
+## Current implementation status
+The existing MVP provides a responsive dashboard, quick entry, search/filter, CSV export, configurable currency/workspace label, optional inventory switch, PWA shell and browser-local persistence.
 
-## Build
-```bash
-npm run build
-```
+**Important:** The current MVP is single-device and local-only. It does not yet provide authentication, cloud workspaces, employee invitations/permissions, shared records, or automatic offline-to-cloud synchronization. Browser storage is not a secure backup. Do not rely on this version as the sole source of important financial records.
 
-## Production architecture still required
-The next phase should connect Supabase Auth and PostgreSQL with strict Row Level Security, owner-managed membership permissions, invitation flows, business-scoped custom forms and records, optional inventory tables, audit events, and an IndexedDB-backed sync queue with idempotent server writes. Configure secrets only in Vercel environment variables; never commit them to Git.
+## Documentation
+- [Product requirements](docs/PRODUCT-REQUIREMENTS.md)
+- [Technical architecture](docs/ARCHITECTURE.md)
+- [Database specification](docs/DATABASE.md)
+- [Offline synchronization](docs/OFFLINE-SYNC.md)
+- [Implementation roadmap](docs/ROADMAP.md)
+
+## Proposed production stack
+React, TypeScript, Vite, Tailwind CSS, PWA service worker, IndexedDB/Dexie, Supabase Auth, PostgreSQL with RLS, Supabase Edge Functions and Storage, and Vercel.
+
+## Engineering invariants
+1. Enforce tenant isolation in PostgreSQL RLS and server-side authorization, not only in the UI.
+2. Use fixed-precision decimals for money.
+3. Preserve financial history; use audited reversals/adjustments instead of silent deletion.
+4. Make offline mutations durable and idempotently synchronized.
+5. Version published custom forms and preserve the version used by each submission.
+6. Never expose Supabase secret/service-role keys in browser code.
+7. Verify security, backups and offline behavior with tests before claiming production readiness.
