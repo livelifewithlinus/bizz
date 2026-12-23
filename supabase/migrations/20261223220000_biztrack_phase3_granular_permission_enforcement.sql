@@ -514,4 +514,12 @@ begin
   return v_result;
 end $$;
 
+
+-- Expense correction is a separate capability; do not reuse sales.correct.
+drop policy if exists expenses_update on biztrack.expenses;
+create policy expenses_update on biztrack.expenses
+  for update to authenticated
+  using (biztrack_private.is_owner(business_id) or biztrack_private.can(business_id,'expenses.correct'))
+  with check (biztrack_private.is_owner(business_id) or biztrack_private.can(business_id,'expenses.correct'));
+
 commit;
