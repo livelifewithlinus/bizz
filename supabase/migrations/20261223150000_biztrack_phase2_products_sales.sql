@@ -84,7 +84,8 @@ begin
     raise exception 'Product read permission denied';
   end if;
   return query
-    select p.id,p.name,p.sku,p.unit,p.selling_price,p.cost_price,
+    select p.id,p.name,p.sku,p.unit,p.selling_price,
+      case when biztrack_private.is_owner(p_business) or biztrack_private.can(p_business,'inventory.manage') then p.cost_price else null end,
       coalesce(sum(im.quantity),0)::numeric(19,4),p.is_active
     from biztrack.products p
     left join biztrack.inventory_movements im
