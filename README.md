@@ -39,3 +39,7 @@ React, TypeScript, Vite, Tailwind CSS, PWA service worker, IndexedDB/Dexie, Supa
 5. Version published custom forms and preserve the version used by each submission.
 6. Never expose Supabase secret/service-role keys in browser code.
 7. Verify security, backups and offline behavior with tests before claiming production readiness.
+
+
+## Phase 1 implementation status
+A first version-controlled Supabase migration, local Supabase configuration, environment template, database smoke test and setup guide have been added. This is **partial implementation**, not a verified production database foundation. Invitation lifecycle, employee permission administration, complete financial reversal/sync workflows, and comprehensive identity-switched RLS tests remain outstanding. The migration has not been applied to a live project or validated against a local PostgreSQL instance. See [Phase 1 setup and limitations](docs/PHASE-1-SETUP.md).
