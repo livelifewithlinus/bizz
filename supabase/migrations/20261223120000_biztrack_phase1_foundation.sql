@@ -2,8 +2,10 @@
 -- Apply only to the BizTrack Supabase project after reviewing its migration history.
 begin;
 
+create schema if not exists biztrack;
 create schema if not exists biztrack_private;
-revoke all on schema biztrack_private from biztrack, anon, authenticated;
+revoke all on schema biztrack_private from public, anon, authenticated;
+grant usage on schema biztrack to authenticated;
 grant usage on schema biztrack_private to authenticated;
 
 create or replace function biztrack.set_updated_at()
@@ -341,7 +343,7 @@ create trigger memberships_role_guard before insert or update of role_id,busines
 for each row execute function biztrack_private.validate_membership_role();
 
 -- RLS helper functions are internal policy primitives.
-revoke all on all functions in schema biztrack_private from biztrack,anon;
+revoke all on all functions in schema biztrack_private from public,anon;
 grant execute on all functions in schema biztrack_private to authenticated;
 
 -- Business owners can create independent workspaces; the caller is always owner.
@@ -449,11 +451,11 @@ as $$ begin
  values(p_business_id,(select auth.uid()),'inventory.toggled','module_settings',p_business_id,jsonb_build_object('enabled',p_enabled));
 end $$;
 
-revoke all on function biztrack.create_business(text,text,text,text) from biztrack,anon;
-revoke all on function biztrack.set_inventory_enabled(uuid,boolean) from biztrack,anon;
+revoke all on function biztrack.create_business(text,text,text,text) from public,anon;
+revoke all on function biztrack.set_inventory_enabled(uuid,boolean) from public,anon;
 grant execute on function biztrack.create_business(text,text,text,text) to authenticated;
 grant execute on function biztrack.set_inventory_enabled(uuid,boolean) to authenticated;
-revoke all on function biztrack.handle_new_user() from biztrack,anon,authenticated;
+revoke all on function biztrack.handle_new_user() from public,anon,authenticated;
 
 -- Timestamp maintenance.
 do $$
