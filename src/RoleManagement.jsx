@@ -5,7 +5,7 @@ import "./role-management.css";
 
 const PERMISSION_GROUPS = [
   { title: "Sales", items: [["sales.create","Record sales"],["sales.read_own","View own sales"],["sales.read_all","View all sales"],["sales.correct","Correct sales"],["sales.reverse","Reverse sales"]] },
-  { title: "Expenses & payments", items: [["expenses.create","Record expenses"],["expenses.read_own","View own expenses"],["expenses.read_all","View all expenses"],["payments.create","Record payments"]] },
+  { title: "Expenses & payments", items: [["expenses.create","Record expenses"],["expenses.read_own","View own expenses"],["expenses.read_all","View all expenses"],["expenses.correct","Correct expenses"],["payments.create","Record payments"]] },
   { title: "Products & inventory", items: [["products.read","View products"],["products.create","Register products"],["inventory.read","View stock"],["inventory.manage","Full inventory management"],["inventory.receive","Receive stock"],["inventory.adjust","Adjust stock"]] },
   { title: "Financial visibility", items: [["reports.revenue.read","View revenue"],["reports.costs.read","View costs"],["reports.profit.read","View gross profit"],["reports.read","View general reports"]] },
   { title: "Forms & records", items: [["forms.submit","Submit forms"],["entries.create","Create quick entries"],["entries.read_own","View own entries"],["entries.read_all","View all entries"],["entries.correct","Correct entries"],["settings.manage","Manage workspace forms and categories"]] },
