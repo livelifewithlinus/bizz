@@ -5,11 +5,10 @@ import "./role-management.css";
 
 const PERMISSION_GROUPS = [
   { title: "Sales", items: [["sales.create","Record sales"],["sales.read_own","View own sales"],["sales.read_all","View all sales"],["sales.correct","Correct sales"],["sales.reverse","Reverse sales"]] },
-  { title: "Expenses & payments", items: [["expenses.create","Record expenses"],["expenses.read_own","View own expenses"],["expenses.read_all","View all expenses"],["expenses.correct","Correct expenses"],["expenses.reverse","Reverse expenses"],["payments.create","Record payments"]] },
-  { title: "Products & inventory", items: [["products.read","View products"],["products.create","Register products"],["products.update","Edit products"],["products.archive","Archive products"],["inventory.read","View stock"],["inventory.manage","Manage inventory"],["inventory.receive","Receive stock"],["inventory.adjust","Adjust stock"]] },
-  { title: "Financial visibility", items: [["reports.revenue.read","View revenue"],["reports.costs.read","View costs"],["reports.profit.read","View gross profit"],["reports.expenses.read","View expense reports"],["reports.read","View general reports"]] },
-  { title: "Forms & records", items: [["forms.submit","Submit forms"],["forms.manage","Manage forms"],["forms.read_submissions","View form submissions"],["entries.create","Create quick entries"],["entries.read_own","View own entries"],["entries.read_all","View all entries"],["entries.correct","Correct entries"]] },
-  { title: "Administration", items: [["members.invite","Invite employees"],["members.suspend","Suspend employees"],["members.manage","Manage employees"],["roles.manage","Manage roles"],["settings.manage","Manage workspace settings"]] },
+  { title: "Expenses & payments", items: [["expenses.create","Record expenses"],["expenses.read_own","View own expenses"],["expenses.read_all","View all expenses"],["payments.create","Record payments"]] },
+  { title: "Products & inventory", items: [["products.read","View products"],["products.create","Register products"],["inventory.read","View stock"],["inventory.manage","Full inventory management"],["inventory.receive","Receive stock"],["inventory.adjust","Adjust stock"]] },
+  { title: "Financial visibility", items: [["reports.revenue.read","View revenue"],["reports.costs.read","View costs"],["reports.profit.read","View gross profit"],["reports.read","View general reports"]] },
+  { title: "Forms & records", items: [["forms.submit","Submit forms"],["entries.create","Create quick entries"],["entries.read_own","View own entries"],["entries.read_all","View all entries"],["entries.correct","Correct entries"],["settings.manage","Manage workspace forms and categories"]] },
 ];
 const errorMessage = error => error?.message || "The change could not be saved. Please try again.";
 
