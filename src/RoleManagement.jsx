@@ -15,7 +15,7 @@ const errorMessage = error => error?.message || "The change could not be saved. 
 
 export default function RoleManagement({ businessId }) {
   const [tab,setTab] = useState("roles"), [roles,setRoles] = useState([]), [permissions,setPermissions] = useState([]);
-  const [rolePermissionIds,setRolePermissionIds] = useState([]), [members,setMembers] = useState([]), [audit,setAudit] = useState([]);
+  const [rolePermissionIds,setRolePermissionIds] = useState([]), [members,setMembers] = useState([]), [audit,setAudit] = useState([]), [memberOverrides,setMemberOverrides] = useState({});
   const [selectedRoleId,setSelectedRoleId] = useState(""), [draftPermissions,setDraftPermissions] = useState([]);
   const [newRoleName,setNewRoleName] = useState(""), [renameValue,setRenameValue] = useState("");
   const [memberDrafts,setMemberDrafts] = useState({}), [busy,setBusy] = useState(false), [loading,setLoading] = useState(true);
@@ -35,17 +35,26 @@ export default function RoleManagement({ businessId }) {
       ]);
       results.forEach(result=>{if(result.error)throw result.error});
       const memberRows=results[3].data||[], memberIds=memberRows.map(m=>m.id), userIds=memberRows.map(m=>m.user_id);
-      const [linkResult,profileResult]=await Promise.all([
+      const [linkResult,profileResult,overrideResult]=await Promise.all([
         memberIds.length?db.from("member_roles").select("membership_id,role_id").in("membership_id",memberIds):Promise.resolve({data:[],error:null}),
-        userIds.length?db.from("profiles").select("id,full_name").in("id",userIds):Promise.resolve({data:[],error:null})
+        userIds.length?db.from("profiles").select("id,full_name").in("id",userIds):Promise.resolve({data:[],error:null}),
+        memberIds.length?db.from("member_permissions").select("membership_id,permission_id,granted").in("membership_id",memberIds):Promise.resolve({data:[],error:null})
       ]);
       if(linkResult.error)throw linkResult.error;
       if(profileResult.error)throw profileResult.error;
+      if(overrideResult.error)throw overrideResult.error;
       const links=linkResult.data||[], profileMap=new Map((profileResult.data||[]).map(p=>[p.id,p]));
       const nextMembers=memberRows.map(m=>({...m,profile:profileMap.get(m.user_id),roleIds:links.filter(x=>x.membership_id===m.id).map(x=>x.role_id).length?links.filter(x=>x.membership_id===m.id).map(x=>x.role_id):[m.role_id]}));
       const nextRoles=results[0].data||[];
       setRoles(nextRoles); setPermissions(results[1].data||[]); setRolePermissionIds(results[2].data||[]);
       setMembers(nextMembers); setAudit(results[4].data||[]);
+      const permissionKeyMap=new Map((results[1].data||[]).map(p=>[p.id,p.permission_key]));
+      const nextOverrides={};
+      for(const row of overrideResult.data||[]){
+        nextOverrides[row.membership_id]=nextOverrides[row.membership_id]||{};
+        nextOverrides[row.membership_id][permissionKeyMap.get(row.permission_id)]=row.granted?"allow":"deny";
+      }
+      setMemberOverrides(nextOverrides);
       setMemberDrafts(Object.fromEntries(nextMembers.map(m=>[m.id,m.roleIds])));
       setSelectedRoleId(current=>nextRoles.some(r=>r.id===current)?current:(nextRoles[0]?.id||""));
     } catch(e) { setError(errorMessage(e)); }
@@ -91,6 +100,15 @@ export default function RoleManagement({ businessId }) {
     catch(e){setError(errorMessage(e))}finally{setBusy(false)}
   }
   function togglePermission(key,enabled){setDraftPermissions(current=>enabled?[...new Set([...current,key])]:current.filter(x=>x!==key))}
+  async function changeOverride(member,key,value){
+    setBusy(true);setError("");setNotice("");
+    try{
+      const rpc=value==="inherit"?"clear_member_permission":"set_member_permission";
+      const args=value==="inherit"?{p_business:businessId,p_membership:member.id,p_permission:key}:{p_business:businessId,p_membership:member.id,p_permission:key,p_granted:value==="allow"};
+      const {error:e}=await biztrackDb().rpc(rpc,args);if(e)throw e;
+      setNotice("Individual permission override updated.");await load();
+    }catch(e){setError(errorMessage(e))}finally{setBusy(false)}
+  }
 
   return <section className="role-console" aria-label="Roles and permissions">
     <div className="role-console-heading"><div><div className="eyebrow">OWNER ACCESS CONTROL</div><h3>Roles & permissions</h3><p>Create role templates, combine roles for employees and review every access change.</p></div><button className="subtle-btn" type="button" onClick={load} disabled={loading||busy}><RefreshCw size={14}/> Refresh</button></div>
@@ -120,6 +138,10 @@ export default function RoleManagement({ businessId }) {
           <div className="role-employee-head"><div><b>{member.profile?.full_name||"Team member"}</b><small>{member.status} · joined {new Date(member.joined_at).toLocaleDateString()}</small></div><span className="role-tag">{selected.length} roles</span></div>
           <div className="role-assign-grid">{roles.map(r=><label key={r.id} className="role-assign-option"><input type="checkbox" checked={selected.includes(r.id)} onChange={e=>setMemberDrafts(current=>({...current,[member.id]:e.target.checked?[...selected,r.id]:selected.filter(id=>id!==r.id)}))}/>{r.name}</label>)}</div>
           <div className="role-save-row"><span>At least one role required</span><button type="button" className="primary" disabled={busy||!selected.length} onClick={()=>saveMemberRoles(member)}><Check size={15}/> Save assignment</button></div>
+          <details className="member-overrides"><summary>Individual permission overrides</summary>
+            <p>Choose whether this employee inherits the role result, is explicitly allowed, or is explicitly denied.</p>
+            {PERMISSION_GROUPS.map(group=><div className="override-group" key={group.title}><b>{group.title}</b>{group.items.map(([key,label])=><label key={key}><span>{label}</span><select value={(memberOverrides[member.id]||{})[key]||"inherit"} disabled={busy} onChange={e=>changeOverride(member,key,e.target.value)}><option value="inherit">Use role permissions</option><option value="allow">Allow</option><option value="deny">Deny</option></select></label>)}</div>)}
+          </details>
         </article>})}
       </div>}
       {tab==="audit"&&<div className="role-audit-list"><div className="role-subheading"><b>Access change history</b><span>Latest {audit.length}</span></div><p className="role-hint">Role creation, permission edits, employee role assignments and other sensitive actions are recorded here.</p>
