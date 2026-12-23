@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, BriefcaseBusiness, CalendarDays, Check, ChevronDown, CircleHelp, Download, FilePlus2, Filter, LayoutDashboard, Menu, MoreHorizontal, Plus, Search, Settings, ShieldCheck, ShoppingBag, Sparkles, TrendingUp, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import "./styles.css";
+import { supabase, supabaseConfigured, biztrackDb, createWorkspace, getMyWorkspaces, signIn, signUp } from "./lib/supabase.js";
+import { queueEntry, getQueuedEntries, syncQueuedEntries } from "./lib/offlineQueue.js";
 
 const starter = [
   {id:"1",type:"sale",title:"Walk-in sale",category:"Sales",amount:12500,note:"Daily counter sales",date:new Date().toISOString(),createdBy:"You"},
@@ -20,18 +22,73 @@ function App(){
   const [currency,setCurrency] = useState(localStorage.getItem("biztrack.currency")||"KES");
   const [business,setBusiness] = useState(localStorage.getItem("biztrack.business")||"My Business");
   const [inventory,setInventory] = useState(localStorage.getItem("biztrack.inventory")==="true");
+  const [authReady,setAuthReady] = useState(!supabaseConfigured);
+  const [user,setUser] = useState(null);
+  const [authMode,setAuthMode] = useState("signin");
+  const [authEmail,setAuthEmail] = useState("");
+  const [authPassword,setAuthPassword] = useState("");
+  const [authName,setAuthName] = useState("");
+  const [authError,setAuthError] = useState("");
+  const [newBusinessName,setNewBusinessName] = useState("");
+  const [workspaces,setWorkspaces] = useState([]);
+  const [activeWorkspaceId,setActiveWorkspaceId] = useState("");
   const [form,setForm] = useState({type:"sale",title:"",category:"Sales",amount:"",note:"",date:new Date().toISOString().slice(0,10)});
-  useEffect(()=>{localStorage.setItem("biztrack.entries",JSON.stringify(entries))},[entries]);
+  useEffect(()=>{if(!supabaseConfigured)localStorage.setItem("biztrack.entries",JSON.stringify(entries))},[entries]);
   useEffect(()=>{const up=()=>setOnline(true),down=()=>setOnline(false);addEventListener("online",up);addEventListener("offline",down);if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});return()=>{removeEventListener("online",up);removeEventListener("offline",down)}},[]);
-  useEffect(()=>{localStorage.setItem("biztrack.currency",currency);localStorage.setItem("biztrack.business",business);localStorage.setItem("biztrack.inventory",String(inventory))},[currency,business,inventory]);
+  useEffect(()=>{if(!supabaseConfigured){localStorage.setItem("biztrack.currency",currency);localStorage.setItem("biztrack.business",business);localStorage.setItem("biztrack.inventory",String(inventory))}},[currency,business,inventory]);
+  useEffect(()=>{
+    if(!supabaseConfigured)return;
+    let alive=true;
+    const loadWorkspaces=async currentUser=>{
+      if(!currentUser)return;
+      try{
+        const rows=await getMyWorkspaces();
+        if(!alive)return;
+        setWorkspaces(rows);
+        const saved=localStorage.getItem("biztrack.activeWorkspace");
+        const chosen=rows.find(x=>x.id===saved)||rows[0];
+        setActiveWorkspaceId(chosen?.id||"");
+        if(chosen){setBusiness(chosen.name);setCurrency(chosen.currency_code||"KES")}
+      }catch(error){if(alive)setAuthError(error.message||"Could not load workspaces")}
+    };
+    supabase.auth.getSession().then(({data})=>{if(!alive)return;setUser(data.session?.user||null);setAuthReady(true);if(data.session?.user)loadWorkspaces(data.session.user)});
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setUser(session?.user||null);if(session?.user)loadWorkspaces(session.user);else{setWorkspaces([]);setActiveWorkspaceId("")}});
+    return()=>{alive=false;subscription.unsubscribe()};
+  },[]);
+  useEffect(()=>{
+    if(!supabaseConfigured||!user||!activeWorkspaceId)return;
+    let alive=true;
+    (async()=>{
+      try{
+        if(navigator.onLine)await syncQueuedEntries(supabase,activeWorkspaceId);
+        const [{data,error},queued]=await Promise.all([
+          biztrackDb().from("entries").select("id,entry_type,title,category,amount,note,occurred_at,created_by,status").eq("business_id",activeWorkspaceId).order("occurred_at",{ascending:false}),
+          getQueuedEntries()
+        ]);
+        if(error)throw error;
+        if(!alive)return;
+        const server=(data||[]).map(x=>({id:x.id,type:x.entry_type,title:x.title,category:x.category,amount:Number(x.amount)||0,note:x.note||"",date:x.occurred_at,createdBy:x.created_by===user.id?"You":"Team member"}));
+        const pending=queued.filter(x=>x.businessId===activeWorkspaceId&&x.status!=="synced").map(x=>({id:x.recordId,...x.payload,type:x.payload.entry_type,date:x.payload.occurred_at,createdBy:"You",amount:Number(x.payload.amount)||0}));
+        const ids=new Set(server.map(x=>x.id));
+        setEntries([...pending.filter(x=>!ids.has(x.id)),...server]);
+      }catch(error){console.error("BizTrack cloud load:",error)}
+    })();
+    return()=>{alive=false};
+  },[user,activeWorkspaceId,online]);
+  async function submitAuth(e){e.preventDefault();setAuthError("");try{if(authMode==="signin"){const result=await signIn(authEmail,authPassword);setUser(result.user)}else{const result=await signUp(authEmail,authPassword,authName);if(!result.session)setAuthError("Check your email to confirm your account, then sign in.");else setUser(result.user)}}catch(error){setAuthError(error.message||"Authentication failed")}}
+  async function makeWorkspace(e){e.preventDefault();setAuthError("");try{const id=await createWorkspace(newBusinessName,currency);const rows=await getMyWorkspaces();setWorkspaces(rows);setActiveWorkspaceId(id);setBusiness(newBusinessName);localStorage.setItem("biztrack.activeWorkspace",id)}catch(error){setAuthError(error.message||"Could not create workspace")}}
+  async function signOut(){await supabase.auth.signOut();setUser(null);setActiveWorkspaceId("");setWorkspaces([])}
   const totalSales=entries.filter(x=>x.type==="sale").reduce((s,x)=>s+Number(x.amount),0);
   const totalExpenses=entries.filter(x=>x.type==="expense").reduce((s,x)=>s+Number(x.amount),0);
   const net=totalSales-totalExpenses;
   const visible=useMemo(()=>entries.filter(x=>(filter==="all"||x.type===filter)&&[x.title,x.category,x.note].join(" ").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>new Date(b.date)-new Date(a.date)),[entries,filter,query]);
   const fmt=n=>new Intl.NumberFormat("en-KE",{style:"currency",currency,maximumFractionDigits:0}).format(Number(n)||0);
-  function save(e){e.preventDefault();if(!form.title.trim()||!form.amount||Number(form.amount)<=0)return;setEntries(prev=>[{...form,id:crypto.randomUUID(),amount:Number(form.amount),date:new Date(form.date+"T12:00:00").toISOString(),createdBy:"You"},...prev]);setForm({type:"sale",title:"",category:"Sales",amount:"",note:"",date:new Date().toISOString().slice(0,10)});setModal(false)}
+  async function save(e){e.preventDefault();if(!form.title.trim()||(form.type!=="activity"&&(!form.amount||Number(form.amount)<=0)))return;const entry={...form,id:crypto.randomUUID(),amount:Number(form.amount)||null,date:new Date(form.date+"T12:00:00").toISOString(),createdBy:"You"};if(supabaseConfigured&&user&&activeWorkspaceId){try{await queueEntry(form,activeWorkspaceId);setEntries(prev=>[entry,...prev]);if(navigator.onLine)await syncQueuedEntries(supabase,activeWorkspaceId)}catch(error){setAuthError(error.message||"Entry could not be queued")}}else setEntries(prev=>[entry,...prev]);setForm({type:"sale",title:"",category:"Sales",amount:"",note:"",date:new Date().toISOString().slice(0,10)});setModal(false)}
   function exportCSV(){const rows=[["Date","Type","Title","Category","Amount","Note"],...visible.map(x=>[dateLabel(x.date),x.type,x.title,x.category,x.amount,x.note])];const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="biztrack-entries.csv";a.click();URL.revokeObjectURL(a.href)}
   const nav=[["Overview",LayoutDashboard],["Entries",Activity],["Reports",BarChart3],["Inventory",ShoppingBag],["Settings",Settings]];
+  if(supabaseConfigured&&!authReady)return <div className="auth-screen"><div className="auth-card"><h1>BizTrack</h1><p>Securing your workspace…</p></div></div>;
+  if(supabaseConfigured&&!user)return <div className="auth-screen"><form className="auth-card" onSubmit={submitAuth}><div className="brandmark"><Activity size={22}/></div><div className="eyebrow">BUSINESS, IN CONTROL.</div><h1>{authMode==="signin"?"Welcome back":"Create your account"}</h1><p>Sign in to access your business workspace, or create a free account.</p>{authMode==="signup"&&<input required placeholder="Your full name" value={authName} onChange={e=>setAuthName(e.target.value)}/>}<input required type="email" placeholder="Email address" value={authEmail} onChange={e=>setAuthEmail(e.target.value)}/><input required type="password" minLength="8" placeholder="Password (at least 8 characters)" value={authPassword} onChange={e=>setAuthPassword(e.target.value)}/>{authError&&<p className="form-error">{authError}</p>}<button className="primary submit-btn">{authMode==="signin"?"Sign in":"Create free account"}</button><button type="button" className="text-btn" onClick={()=>{setAuthMode(authMode==="signin"?"signup":"signin");setAuthError("")}}>{authMode==="signin"?"New to BizTrack? Create an account":"Already registered? Sign in"}</button></form></div>;
+  if(supabaseConfigured&&user&&!activeWorkspaceId)return <div className="auth-screen"><form className="auth-card" onSubmit={makeWorkspace}><div className="brandmark"><BriefcaseBusiness size={22}/></div><div className="eyebrow">YOUR FIRST WORKSPACE</div><h1>Set up your business</h1><p>Create a workspace to start recording sales, expenses and activity. Employees can join by invitation.</p><input required minLength="1" maxLength="120" placeholder="Business or workspace name" value={newBusinessName} onChange={e=>setNewBusinessName(e.target.value)}/><select value={currency} onChange={e=>setCurrency(e.target.value)}><option value="KES">KES — Kenyan Shilling</option><option value="USD">USD — US Dollar</option><option value="GBP">GBP — Pound Sterling</option><option value="EUR">EUR — Euro</option></select>{authError&&<p className="form-error">{authError}</p>}<button className="primary submit-btn">Create workspace</button><button type="button" className="text-btn" onClick={signOut}>Sign out</button></form></div>;
   return <div className="app">
     <aside className="sidebar"><div className="brand"><div className="brandmark"><Activity size={21}/></div><div><b>BizTrack</b><small>BUSINESS, IN CONTROL.</small></div></div>
       <div className="workspace"><div className="workspace-icon"><BriefcaseBusiness size={17}/></div><div className="workspace-copy"><small>WORKSPACE</small><b>{business}</b></div><ChevronDown size={15}/></div>
