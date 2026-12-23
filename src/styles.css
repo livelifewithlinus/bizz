@@ -17,3 +17,25 @@
 .workspace-copy select{max-width:170px;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;outline:none}
 .profile .icon-btn{margin-left:auto}
 @media(max-width:520px){.auth-card{padding:26px 20px;border-radius:18px}}
+
+
+/* Employee invitation and access management */
+.team-manager{margin-top:28px;padding-top:24px;border-top:1px solid var(--line,#e5ebe6)}
+.team-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}
+.team-heading h3{margin:5px 0;font-size:20px;color:#173b2c}
+.team-heading p{margin:0;color:#78867e;font-size:13px}
+.team-count{padding:6px 10px;border-radius:20px;background:#edf4ef;color:#286443;font-size:12px;font-weight:700;white-space:nowrap}
+.invite-form{display:grid;grid-template-columns:minmax(0,1fr) 150px auto;gap:9px;margin-bottom:14px}
+.invite-form input,.invite-form select{min-width:0;height:44px;padding:0 12px;border:1px solid #dfe7e1;border-radius:10px;background:#fff;color:#173b2c;font:inherit}
+.invite-form .primary{padding:0 16px;border:0;border-radius:10px;white-space:nowrap}
+.invite-link{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:12px 0 18px;padding:14px;border:1px solid #cfe4d5;border-radius:12px;background:#f4faf5}
+.invite-link div{display:grid;gap:5px;min-width:0}
+.invite-link small{color:#718078}
+.invite-link code{overflow-wrap:anywhere;color:#23583b;font-size:12px}
+.team-list{display:grid;gap:0}
+.team-member{display:flex;align-items:center;gap:9px;padding:13px 0;border-top:1px solid var(--line,#e5ebe6)}
+.team-member-info{display:grid;gap:4px;flex:1;min-width:0}
+.team-member-info b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#203c2e}
+.team-member-info small{color:#7b8981;font-size:12px}
+.team-member .subtle-btn,.team-member .danger-btn{padding:8px 10px;font-size:12px;white-space:nowrap}
+@media(max-width:700px){.invite-form{grid-template-columns:1fr}.team-member{flex-wrap:wrap}.team-member-info{flex-basis:100%}.invite-link{align-items:flex-start;flex-direction:column}}
