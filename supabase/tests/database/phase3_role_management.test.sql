@@ -70,6 +70,9 @@ select throws_ok($test$select biztrack.archive_role((select business_id from bt_
 select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='member.roles_changed'),1::bigint,'role assignment is written to audit history');
 select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='role.permissions_changed'),1::bigint,'role permission changes are written to audit history');
 select is((select count(*) from biztrack.roles where business_id=(select business_id from bt_role_fixture) and is_default),5::bigint,'workspace receives five employee role templates plus protected Owner authority');
+select is((select count(*) from biztrack.role_permissions where role_id=(select custom_role from bt_role_fixture)),1::bigint,'role permission editor replaces the role permission set');
+select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='role.created'),1::bigint,'custom role creation is audited');
+select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='member.permission_changed'),2::bigint,'individual allow and deny overrides are audited');
 select biztrack.assign_member_roles(
  (select business_id from bt_role_fixture),
  (select membership_id from bt_role_fixture),
