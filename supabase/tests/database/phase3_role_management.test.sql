@@ -1,6 +1,6 @@
 -- BizTrack Phase 3: multi-role assignment, explicit overrides and owner-only role administration.
 begin;
-select plan(22);
+select plan(24);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values
@@ -8,7 +8,8 @@ values
  ('11000000-0000-4000-8000-000000000002','authenticated','authenticated','role-employee@biztrack.test','',now(),'{}','{}',now(),now());
 
 create temp table bt_role_fixture(
- business_id uuid, membership_id uuid, sales_role uuid, inventory_role uuid, custom_role uuid
+ business_id uuid, membership_id uuid, sales_role uuid, inventory_role uuid, custom_role uuid,
+ sale_occurred_at timestamptz, sale_result jsonb
 );
 grant select,insert,update on pg_temp.bt_role_fixture to authenticated;
 
@@ -83,6 +84,27 @@ select biztrack.record_inventory_movement((select business_id from bt_role_fixtu
  'adjustment',1,'Count correction','permission test');
 select is((select count(*) from biztrack.inventory_movements where business_id=(select business_id from bt_role_fixture) and product_id='22000000-0000-4000-8000-000000000001'),2::bigint,'inventory.receive and inventory.adjust authorize stock ledger writes');
 select is((select cost_price from biztrack.list_sales_products((select business_id from bt_role_fixture)) where id='22000000-0000-4000-8000-000000000001'),null::numeric,'product cost remains hidden without reports.costs.read');
+update bt_role_fixture set sale_occurred_at=now();
+update bt_role_fixture set sale_result=biztrack.post_product_sale(
+ business_id,'21000000-0000-4000-8000-000000000003',sale_occurred_at,
+ jsonb_build_array(jsonb_build_object('product_id','22000000-0000-4000-8000-000000000001','quantity',1))
+);
+select is(((select sale_result->>'gross_profit' from bt_role_fixture)::numeric),60::numeric,'explicit reports.profit.read grant exposes gross profit in a sale response');
+reset role;
+
+select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"11000000-0000-4000-8000-000000000001","role":"authenticated","email":"role-owner@biztrack.test"}',true);
+set local role authenticated;
+select biztrack.clear_member_permission((select business_id from bt_role_fixture),(select membership_id from bt_role_fixture),'reports.profit.read');
+reset role;
+
+select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","email":"role-employee@biztrack.test"}',true);
+set local role authenticated;
+select is((biztrack.post_product_sale((select business_id from bt_role_fixture),'21000000-0000-4000-8000-000000000003',
+ (select sale_occurred_at from bt_role_fixture),
+ jsonb_build_array(jsonb_build_object('product_id','22000000-0000-4000-8000-000000000001','quantity',1))
+)->>'gross_profit'),null::text,'idempotent sale replay rechecks current profit permission');
 reset role;
 
 select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000001',true);
@@ -98,7 +120,7 @@ select is((select count(*) from biztrack.roles where business_id=(select busines
 select is((select count(*) from biztrack.role_permissions where role_id=(select custom_role from bt_role_fixture)),1::bigint,'role permission editor replaces the role permission set');
 select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='role.created'),1::bigint,'custom role creation is audited');
 select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='member.permission_changed'),2::bigint,'individual allow and deny overrides are audited');
-select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='member.permission_override_cleared'),1::bigint,'clearing an employee override is audited');
+select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='member.permission_override_cleared'),2::bigint,'clearing an employee override is audited');
 select biztrack.assign_member_roles(
  (select business_id from bt_role_fixture),
  (select membership_id from bt_role_fixture),
