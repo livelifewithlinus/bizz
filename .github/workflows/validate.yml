@@ -2,9 +2,7 @@ name: BizTrack validation
 
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+    branches: [main, feat/biztrack-secure-supabase-sync]
 
 concurrency:
   group: biztrack-validation-${{ github.event.pull_request.number || github.ref }}
