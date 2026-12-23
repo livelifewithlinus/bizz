@@ -103,7 +103,7 @@ as $$ select exists(select 1 from biztrack.businesses b where b.id=p_business an
 create or replace function biztrack_private.active_member(p_business uuid)
 returns boolean language sql stable security definer
 set search_path = pg_catalog, biztrack, auth
-as $ select exists(select 1 from biztrack.memberships m join biztrack.businesses b on b.id=m.business_id where m.business_id=p_business and m.user_id=(select auth.uid()) and m.status='active' and b.status='active') $;
+as $$ select exists(select 1 from biztrack.memberships m join biztrack.businesses b on b.id=m.business_id where m.business_id=p_business and m.user_id=(select auth.uid()) and m.status='active' and b.status='active') $;
 
 create or replace function biztrack_private.can(p_business uuid,p_key text)
 returns boolean language sql stable security definer set search_path=pg_catalog,biztrack,auth
@@ -501,7 +501,7 @@ create policy reversals_read on biztrack.financial_reversals for select to authe
  biztrack_private.is_owner(business_id) or created_by=auth.uid() or biztrack_private.can(business_id,'entries.read_all'));
 
 create or replace function biztrack.create_invitation(p_business uuid,p_email text,p_role uuid,p_token_hash text,p_ttl interval default interval '7 days')
-returns uuid language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $
+returns uuid language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $$
 declare v_id uuid; v_email text:=lower(trim(p_email));
 begin
  if not biztrack_private.is_owner(p_business) then raise exception 'Owner permission required'; end if;
@@ -515,10 +515,10 @@ begin
  values(p_business,v_email,p_role,p_token_hash,now()+p_ttl,auth.uid()) returning id into v_id;
  insert into biztrack.audit_logs(business_id,actor_id,action,entity_type,entity_id) values(p_business,auth.uid(),'invitation.created','invitation',v_id);
  return v_id;
-end $;
+end $$;
 
 create or replace function biztrack.accept_invitation(p_token_hash text)
-returns uuid language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $
+returns uuid language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $$
 declare v_inv biztrack.invitations%rowtype; v_user uuid:=auth.uid(); v_email text:=lower(coalesce(auth.jwt()->>'email',''));
 begin
  if v_user is null then raise exception 'Authentication required'; end if;
@@ -532,10 +532,10 @@ begin
  update biztrack.invitations set status='accepted',accepted_by=v_user,accepted_at=now() where id=v_inv.id;
  insert into biztrack.audit_logs(business_id,actor_id,action,entity_type,entity_id) values(v_inv.business_id,v_user,'invitation.accepted','invitation',v_inv.id);
  return v_inv.business_id;
-end $;
+end $$;
 
 create or replace function biztrack.revoke_invitation(p_invitation uuid)
-returns void language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $
+returns void language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $$
 declare v_business uuid;
 begin
  select business_id into v_business from biztrack.invitations where id=p_invitation;
@@ -543,10 +543,10 @@ begin
  update biztrack.invitations set status='revoked' where id=p_invitation and status='pending';
  if not found then raise exception 'Pending invitation not found'; end if;
  insert into biztrack.audit_logs(business_id,actor_id,action,entity_type,entity_id) values(v_business,auth.uid(),'invitation.revoked','invitation',p_invitation);
-end $;
+end $$;
 
 create or replace function biztrack.set_member_permission(p_business uuid,p_membership uuid,p_permission text,p_granted boolean)
-returns void language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $
+returns void language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $$
 begin
  if not biztrack_private.is_owner(p_business) then raise exception 'Owner permission required'; end if;
  if not exists(select 1 from biztrack.memberships where id=p_membership and business_id=p_business and status<>'removed') then raise exception 'Membership not found'; end if;
@@ -556,10 +556,10 @@ begin
  if not found then raise exception 'Unknown permission'; end if;
  insert into biztrack.audit_logs(business_id,actor_id,action,entity_type,entity_id,metadata)
  values(p_business,auth.uid(),'member.permission_changed','membership',p_membership,jsonb_build_object('permission',p_permission,'granted',p_granted));
-end $;
+end $$;
 
 create or replace function biztrack.reverse_entry(p_business uuid,p_entry uuid,p_reason text,p_client_record_id uuid)
-returns uuid language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $
+returns uuid language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $$
 declare v_entry biztrack.entries%rowtype; v_id uuid;
 begin
  if not (biztrack_private.is_owner(p_business) or biztrack_private.can(p_business,'entries.correct')) then raise exception 'Correction permission required'; end if;
@@ -571,10 +571,10 @@ begin
  insert into biztrack.audit_logs(business_id,actor_id,action,entity_type,entity_id,metadata)
  values(p_business,auth.uid(),'entry.reversed','entry',p_entry,jsonb_build_object('reversal_id',v_id,'reason',trim(p_reason)));
  return v_id;
-end $;
+end $$;
 
 create or replace function biztrack.sync_entry(p_mutation_id uuid,p_payload jsonb)
-returns jsonb language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $
+returns jsonb language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $$
 declare
  v_business uuid:=(p_payload->>'business_id')::uuid; v_id uuid:=coalesce((p_payload->>'id')::uuid,gen_random_uuid());
  v_type text:=p_payload->>'entry_type'; v_amount numeric(19,4); v_entry biztrack.entries%rowtype;
@@ -596,7 +596,7 @@ begin
  v_result:=to_jsonb(v_entry);
  insert into biztrack.sync_receipts(business_id,mutation_id,actor_id,entity_id,result) values(v_business,p_mutation_id,auth.uid(),v_entry.id,v_result);
  return v_result;
-end $;
+end $$;
 
 revoke all on function biztrack.create_invitation(uuid,text,uuid,text,interval),biztrack.accept_invitation(text),biztrack.revoke_invitation(uuid),
  biztrack.set_member_permission(uuid,uuid,text,boolean),biztrack.reverse_entry(uuid,uuid,text,uuid),biztrack.sync_entry(uuid,jsonb) from public,anon;
