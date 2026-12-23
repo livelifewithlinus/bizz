@@ -33,7 +33,7 @@ export default function RoleManagement({ businessId }) {
         db.from("audit_logs").select("id,actor_id,action,entity_type,entity_id,metadata,created_at").eq("business_id",businessId).order("created_at",{ascending:false}).limit(100)
       ]);
       results.forEach(result=>{if(result.error)throw result.error});
-      const memberRows=results[3].data||[], memberIds=memberRows.map(m=>m.id), userIds=memberRows.map(m=>m.user_id);
+      const memberRows=results[3].data||[], memberIds=memberRows.map(m=>m.id), userIds=[...new Set([...memberRows.map(m=>m.user_id),...(results[4].data||[]).map(a=>a.actor_id).filter(Boolean)])];
       const [linkResult,profileResult,overrideResult]=await Promise.all([
         memberIds.length?db.from("member_roles").select("membership_id,role_id").in("membership_id",memberIds):Promise.resolve({data:[],error:null}),
         userIds.length?db.from("profiles").select("id,full_name").in("id",userIds):Promise.resolve({data:[],error:null}),
@@ -46,7 +46,9 @@ export default function RoleManagement({ businessId }) {
       const nextMembers=memberRows.map(m=>({...m,profile:profileMap.get(m.user_id),roleIds:links.filter(x=>x.membership_id===m.id).map(x=>x.role_id).length?links.filter(x=>x.membership_id===m.id).map(x=>x.role_id):[m.role_id]}));
       const nextRoles=results[0].data||[];
       setRoles(nextRoles); setPermissions(results[1].data||[]); setRolePermissionIds(results[2].data||[]);
-      setMembers(nextMembers); setAudit(results[4].data||[]);
+      setMembers(nextMembers);
+      const actorMap=new Map((profileResult.data||[]).map(p=>[p.id,p.full_name]));
+      setAudit((results[4].data||[]).map(event=>({...event,actorName:actorMap.get(event.actor_id)||"Workspace system"})));
       const permissionKeyMap=new Map((results[1].data||[]).map(p=>[p.id,p.permission_key]));
       const nextOverrides={};
       for(const row of overrideResult.data||[]){
@@ -67,6 +69,7 @@ export default function RoleManagement({ businessId }) {
     return permissions.filter(p=>ids.has(p.id)).map(p=>p.permission_key);
   },[permissions,rolePermissionIds,selectedRoleId]);
   useEffect(()=>{setDraftPermissions(currentRoleKeys)},[currentRoleKeys]);
+  useEffect(()=>{setRenameValue(selectedRole?.name||"")},[selectedRoleId,selectedRole?.name]);
 
   async function saveRolePermissions(){
     setBusy(true);setError("");setNotice("");
@@ -144,7 +147,7 @@ export default function RoleManagement({ businessId }) {
         </article>})}
       </div>}
       {tab==="audit"&&<div className="role-audit-list"><div className="role-subheading"><b>Access change history</b><span>Latest {audit.length}</span></div><p className="role-hint">Role creation, permission edits, employee role assignments and other sensitive actions are recorded here.</p>
-        {!audit.length?<div className="role-empty">No access activity recorded yet.</div>:audit.map(event=><article className="role-audit-item" key={event.id}><div className="role-audit-icon"><ShieldCheck size={16}/></div><div className="role-audit-copy"><b>{event.action.replaceAll("."," ")}</b><small>{event.entity_type}{event.entity_id?" · "+event.entity_id.slice(0,8):""} · {new Date(event.created_at).toLocaleString()}</small><code>{JSON.stringify(event.metadata||{})}</code></div></article>)}
+        {!audit.length?<div className="role-empty">No access activity recorded yet.</div>:audit.map(event=><article className="role-audit-item" key={event.id}><div className="role-audit-icon"><ShieldCheck size={16}/></div><div className="role-audit-copy"><b>{event.action.replaceAll("."," ")}</b><small>By {event.actorName} · {event.entity_type}{event.entity_id?" · "+event.entity_id.slice(0,8):""} · {new Date(event.created_at).toLocaleString()}</small><code>{JSON.stringify(event.metadata||{})}</code></div></article>)}
       </div>}
     </>}
     <div className="role-console-footnote"><ShieldCheck size={14}/> Only the workspace Owner can create roles, change role permissions or assign roles. Developer access is separate from workspace roles.</div>
