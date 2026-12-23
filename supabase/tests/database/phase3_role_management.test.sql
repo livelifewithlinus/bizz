@@ -1,0 +1,82 @@
+-- BizTrack Phase 3: multi-role assignment, explicit overrides and owner-only role administration.
+begin;
+select plan(17);
+
+insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
+values
+ ('11000000-0000-4000-8000-000000000001','authenticated','authenticated','role-owner@biztrack.test','',now(),'{}','{}',now(),now()),
+ ('11000000-0000-4000-8000-000000000002','authenticated','authenticated','role-employee@biztrack.test','',now(),'{}','{}',now(),now());
+
+create temp table bt_role_fixture(
+ business_id uuid, membership_id uuid, sales_role uuid, inventory_role uuid, custom_role uuid
+);
+grant select,insert,update on pg_temp.bt_role_fixture to authenticated;
+
+select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"11000000-0000-4000-8000-000000000001","role":"authenticated","email":"role-owner@biztrack.test"}',true);
+set local role authenticated;
+insert into bt_role_fixture(business_id) select biztrack.create_business('Role Management Test','KES');
+update bt_role_fixture set
+ sales_role=(select id from biztrack.roles where business_id=(select business_id from bt_role_fixture) and name='Sales Attendant'),
+ inventory_role=(select id from biztrack.roles where business_id=(select business_id from bt_role_fixture) and name='Inventory Manager');
+update bt_role_fixture set custom_role=biztrack.create_role(business_id,'Customer Service',array['sales.create','reports.revenue.read']);
+select biztrack.set_role_permissions((select business_id from bt_role_fixture),(select custom_role from bt_role_fixture),array['reports.revenue.read']);
+update bt_role_fixture set membership_id=biztrack.create_invitation(
+ business_id,'role-employee@biztrack.test',(select sales_role from bt_role_fixture),repeat('b',64),interval '7 days');
+reset role;
+
+select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","email":"role-employee@biztrack.test"}',true);
+set local role authenticated;
+select biztrack.accept_invitation(repeat('b',64));
+update bt_role_fixture set membership_id=(select id from biztrack.memberships where user_id=auth.uid());
+reset role;
+
+select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"11000000-0000-4000-8000-000000000001","role":"authenticated","email":"role-owner@biztrack.test"}',true);
+set local role authenticated;
+select biztrack.assign_member_roles(
+ (select business_id from bt_role_fixture),
+ (select membership_id from bt_role_fixture),
+ array[(select sales_role from bt_role_fixture),(select inventory_role from bt_role_fixture),(select custom_role from bt_role_fixture)]
+);
+select biztrack.set_member_permission((select business_id from bt_role_fixture),(select membership_id from bt_role_fixture),'inventory.manage',false);
+select biztrack.set_member_permission((select business_id from bt_role_fixture),(select membership_id from bt_role_fixture),'reports.profit.read',true);
+reset role;
+
+select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","email":"role-employee@biztrack.test"}',true);
+set local role authenticated;
+select is((select count(*) from biztrack.member_roles where membership_id=(select membership_id from bt_role_fixture)),3::bigint,'employee can hold multiple roles in one workspace');
+select ok(biztrack_private.can((select business_id from bt_role_fixture),'sales.create'),'Sales Attendant role grants sales creation');
+select ok(biztrack_private.can((select business_id from bt_role_fixture),'products.create'),'Inventory Manager role grants product registration');
+select ok(not biztrack_private.can((select business_id from bt_role_fixture),'inventory.manage'),'explicit employee denial overrides an assigned role grant');
+select ok(biztrack_private.can((select business_id from bt_role_fixture),'reports.profit.read'),'explicit employee grant can add a permission');
+select throws_ok($test$select biztrack.create_role((select business_id from bt_role_fixture),'Unauthorized',array[]::text[])$test$,
+ 'P0001','Owner permission required','employee cannot create workspace roles');
+select throws_ok($test$select biztrack.assign_member_roles((select business_id from bt_role_fixture),(select membership_id from bt_role_fixture),array[(select sales_role from bt_role_fixture)])$test$,
+ 'P0001','Owner permission required','employee cannot assign roles');
+select throws_ok($test$select biztrack.set_role_permissions((select business_id from bt_role_fixture),(select custom_role from bt_role_fixture),array[]::text[])$test$,
+ 'P0001','Owner permission required','employee cannot edit role permissions');
+reset role;
+
+select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"11000000-0000-4000-8000-000000000001","role":"authenticated","email":"role-owner@biztrack.test"}',true);
+set local role authenticated;
+select throws_ok($test$select biztrack.rename_role((select business_id from bt_role_fixture),(select sales_role from bt_role_fixture),'Boss')$test$,
+ 'P0001','Custom workspace role not found','standard role templates cannot be renamed');
+select throws_ok($test$select biztrack.archive_role((select business_id from bt_role_fixture),(select custom_role from bt_role_fixture))$test$,
+ 'P0001','Reassign employees and invitations before archiving this role','assigned custom role cannot be archived');
+select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='member.roles_changed'),1::bigint,'role assignment is written to audit history');
+select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='role.permissions_changed'),1::bigint,'role permission changes are written to audit history');
+select is((select count(*) from biztrack.roles where business_id=(select business_id from bt_role_fixture) and is_default),5::bigint,'workspace receives five employee role templates plus protected Owner authority');
+select biztrack.assign_member_roles(
+ (select business_id from bt_role_fixture),
+ (select membership_id from bt_role_fixture),
+ array[(select sales_role from bt_role_fixture),(select inventory_role from bt_role_fixture)]
+);
+select biztrack.archive_role((select business_id from bt_role_fixture),(select custom_role from bt_role_fixture));
+select ok((select is_archived from biztrack.roles where id=(select custom_role from bt_role_fixture)),'unassigned custom role can be archived');
+
+select * from finish();
+rollback;
