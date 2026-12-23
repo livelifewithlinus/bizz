@@ -153,7 +153,6 @@ begin
       raise exception 'Mutation ID reused with different payload';
     end if;
     v_show_profit:=biztrack_private.is_owner(p_business)
-      or biztrack_private.can(p_business,'inventory.manage')
       or biztrack_private.can(p_business,'reports.profit.read');
     return case when v_show_profit then v_receipt.result
       else v_receipt.result || jsonb_build_object('gross_profit',null) end;
