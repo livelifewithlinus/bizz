@@ -1,7 +1,7 @@
 -- Runtime RLS behavior: owner, authorized employee, restricted employee,
 -- suspended employee and unrelated user. Uses disposable auth fixtures in a rollback.
 begin;
-select plan(13);
+select plan(14);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values
