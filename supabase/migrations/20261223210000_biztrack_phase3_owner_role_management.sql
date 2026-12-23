@@ -5,6 +5,8 @@ begin;
 
 alter table biztrack.roles
   add column if not exists is_archived boolean not null default false;
+alter table biztrack.roles
+  add column if not exists is_default boolean not null default false;
 
 insert into biztrack.permissions(permission_key, description) values
  ('sales.reverse','Reverse posted sales'),
@@ -228,6 +230,9 @@ begin
     (p_business, 'Inventory Manager'),
     (p_business, 'Accountant')
   on conflict (business_id, (lower(name))) where (not is_system) do nothing;
+  update biztrack.roles set is_default=true
+  where business_id=p_business and not is_system
+    and name in ('Sales Attendant','Manager','Supervisor','Inventory Manager','Accountant');
 
   with role_defaults(role_name, permission_key) as (
     values
@@ -374,7 +379,7 @@ begin
   if length(trim(coalesce(p_name,''))) not between 2 and 60 then raise exception 'Role name must be 2 to 60 characters'; end if;
   if lower(trim(p_name)) in ('owner','developer') then raise exception 'This role name is reserved'; end if;
   select name into v_before from biztrack.roles
-  where id=p_role and business_id=p_business and not is_system and not is_archived
+  where id=p_role and business_id=p_business and not is_system and not is_default and not is_archived
   for update;
   if not found then raise exception 'Custom workspace role not found'; end if;
   update biztrack.roles set name=trim(p_name) where id=p_role;
@@ -394,7 +399,7 @@ declare v_name text;
 begin
   if not biztrack_private.is_owner(p_business) then raise exception 'Owner permission required'; end if;
   select name into v_name from biztrack.roles
-  where id=p_role and business_id=p_business and not is_system and not is_archived
+  where id=p_role and business_id=p_business and not is_system and not is_default and not is_archived
   for update;
   if not found then raise exception 'Custom workspace role not found'; end if;
   if exists(select 1 from biztrack.memberships where business_id=p_business and role_id=p_role and status<>'removed')
