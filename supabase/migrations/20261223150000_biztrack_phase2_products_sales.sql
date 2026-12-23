@@ -11,6 +11,8 @@ create index if not exists inventory_movements_business_product_idx
 
 create or replace function biztrack.create_product(
   p_business uuid,
+  p_mutation_id uuid,
+  p_product_id uuid,
   p_name text,
   p_sku text default null,
   p_unit text default 'item',
@@ -21,7 +23,7 @@ create or replace function biztrack.create_product(
 language plpgsql security definer
 set search_path=pg_catalog,biztrack,biztrack_private,auth
 as $$
-declare v_id uuid; v_currency text;
+declare v_payload jsonb; v_receipt biztrack.sync_receipts%rowtype; v_id uuid;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
   if not (biztrack_private.is_owner(p_business) or biztrack_private.can(p_business,'inventory.manage')) then
@@ -30,20 +32,34 @@ begin
   if not exists(select 1 from biztrack.module_settings where business_id=p_business and module_key='inventory' and enabled) then
     raise exception 'Inventory module is disabled for this business';
   end if;
-  if length(trim(coalesce(p_name,''))) not between 1 and 160
+  if p_mutation_id is null or p_product_id is null
+     or length(trim(coalesce(p_name,''))) not between 1 and 160
      or length(trim(coalesce(p_unit,''))) not between 1 and 32
      or p_selling_price is null or p_selling_price <= 0
      or p_cost_price is null or p_cost_price < 0
      or p_opening_stock is null or p_opening_stock < 0 then
     raise exception 'Invalid product details';
   end if;
-  insert into biztrack.products(business_id,name,sku,unit,selling_price,cost_price)
-  values(p_business,trim(p_name),nullif(trim(p_sku),''),trim(p_unit),p_selling_price,p_cost_price)
+  v_payload:=jsonb_build_object('business_id',p_business,'product_id',p_product_id,
+    'name',trim(p_name),'sku',nullif(trim(p_sku),''),'unit',trim(p_unit),
+    'selling_price',p_selling_price,'cost_price',p_cost_price,'opening_stock',p_opening_stock);
+  perform pg_advisory_xact_lock(hashtextextended(p_business::text||':'||p_mutation_id::text,0));
+  select * into v_receipt from biztrack.sync_receipts where business_id=p_business and mutation_id=p_mutation_id;
+  if found then
+    if v_receipt.actor_id<>auth.uid() or v_receipt.request_payload is distinct from v_payload then
+      raise exception 'Mutation ID reused with different payload';
+    end if;
+    return (v_receipt.result->>'product_id')::uuid;
+  end if;
+  insert into biztrack.products(id,business_id,name,sku,unit,selling_price,cost_price)
+  values(p_product_id,p_business,trim(p_name),nullif(trim(p_sku),''),trim(p_unit),p_selling_price,p_cost_price)
   returning id into v_id;
   if p_opening_stock > 0 then
     insert into biztrack.inventory_movements(business_id,product_id,created_by,movement_type,quantity,reference,client_record_id)
-    values(p_business,v_id,auth.uid(),'received',p_opening_stock,'Opening stock',gen_random_uuid());
+    values(p_business,v_id,auth.uid(),'received',p_opening_stock,'Opening stock',p_mutation_id);
   end if;
+  insert into biztrack.sync_receipts(business_id,mutation_id,actor_id,entity_id,request_payload,result)
+  values(p_business,p_mutation_id,auth.uid(),v_id,v_payload,jsonb_build_object('product_id',v_id));
   insert into biztrack.audit_logs(business_id,actor_id,action,entity_type,entity_id,metadata)
   values(p_business,auth.uid(),'product.created','product',v_id,jsonb_build_object('opening_stock',p_opening_stock));
   return v_id;
@@ -246,7 +262,7 @@ begin
   return v_result;
 end $$;
 
-revoke all on function biztrack.create_product(uuid,text,text,text,numeric,numeric,numeric),
+revoke all on function biztrack.create_product(uuid,uuid,uuid,text,text,text,numeric,numeric,numeric),
   biztrack.list_sales_products(uuid),
   biztrack.post_product_sale(uuid,uuid,timestamptz,jsonb,text),
   biztrack.product_sales_analytics(uuid,date,date) from public,anon;
