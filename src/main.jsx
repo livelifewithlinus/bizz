@@ -61,8 +61,11 @@ function App(){
     (async()=>{
       try{
         if(navigator.onLine)await syncQueuedEntries(supabase,activeWorkspaceId);
-        const [{data:moduleRow},queued]=await Promise.all([biztrackDb().from("module_settings").select("enabled").eq("business_id",activeWorkspaceId).eq("module_key","inventory").maybeSingle(),getQueuedEntries()]);
-        if(alive)setInventory(Boolean(moduleRow?.enabled));
+        const queued=await getQueuedEntries();
+        if(navigator.onLine){
+          try{const {data:moduleRow,error}=await biztrackDb().from("module_settings").select("enabled").eq("business_id",activeWorkspaceId).eq("module_key","inventory").maybeSingle();if(error)throw error;if(alive)setInventory(Boolean(moduleRow?.enabled))}
+          catch(moduleError){console.warn("Could not refresh workspace module settings:",moduleError)}
+        }
         const pending=queued.filter(x=>x.businessId===activeWorkspaceId&&x.status!=="synced").map(x=>({id:x.recordId,...x.payload,type:x.payload.entry_type,date:x.payload.occurred_at,createdBy:"You",amount:Number(x.payload.amount)||0}));
         let server=[];
         if(navigator.onLine){
