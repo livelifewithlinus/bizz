@@ -1,6 +1,6 @@
 -- BizTrack Phase 3: multi-role assignment, explicit overrides and owner-only role administration.
 begin;
-select plan(26);
+select plan(28);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values
@@ -20,7 +20,7 @@ insert into bt_role_fixture(business_id) select biztrack.create_business('Role M
 update bt_role_fixture set
  sales_role=(select id from biztrack.roles where business_id=(select business_id from bt_role_fixture) and name='Sales Attendant'),
  inventory_role=(select id from biztrack.roles where business_id=(select business_id from bt_role_fixture) and name='Inventory Manager');
-update bt_role_fixture set custom_role=biztrack.create_role(business_id,'Customer Service',array['sales.create','reports.revenue.read']);
+update bt_role_fixture set custom_role=biztrack.create_role(business_id,'Customer Service',array['sales.create','reports.revenue.read','expenses.correct']);
 select biztrack.set_role_permissions((select business_id from bt_role_fixture),(select custom_role from bt_role_fixture),array['reports.revenue.read']);
 update bt_role_fixture set membership_id=biztrack.create_invitation(
  business_id,'role-employee@biztrack.test',(select sales_role from bt_role_fixture),repeat('b',64),interval '7 days');
@@ -50,6 +50,8 @@ select set_config('request.jwt.claims','{"sub":"11000000-0000-4000-8000-00000000
 set local role authenticated;
 select is((select count(*) from biztrack.member_roles where membership_id=(select membership_id from bt_role_fixture)),3::bigint,'employee can hold multiple roles in one workspace');
 select ok(biztrack_private.can((select business_id from bt_role_fixture),'sales.create'),'Sales Attendant role grants sales creation');
+select ok(biztrack_private.can((select business_id from bt_role_fixture),'expenses.correct'),'expense correction is granted independently');
+select ok(not biztrack_private.can((select business_id from bt_role_fixture),'sales.correct'),'expense correction does not grant sales correction');
 select ok(biztrack_private.can((select business_id from bt_role_fixture),'products.create'),'Inventory Manager role grants product registration');
 select ok(not biztrack_private.can((select business_id from bt_role_fixture),'inventory.manage'),'explicit employee denial overrides an assigned role grant');
 select ok(biztrack_private.can((select business_id from bt_role_fixture),'reports.profit.read'),'explicit employee grant can add a permission');
