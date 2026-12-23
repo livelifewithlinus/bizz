@@ -1,0 +1,3 @@
+-- Local-only history placeholder for the shared Supabase project's pre-existing rental-role cleanup migration.
+-- Its original SQL is intentionally not copied into the BizTrack repository or replayed by BizTrack.
+-- Do not edit the existing rental application's schema from this repository.
