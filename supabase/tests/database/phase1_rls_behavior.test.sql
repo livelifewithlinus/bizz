@@ -45,10 +45,10 @@ select is((biztrack.sync_entry('20000000-0000-4000-8000-000000000001',
  jsonb_build_object('id','30000000-0000-4000-8000-000000000001','business_id',(select business_id from bt_fixture),
  'entry_type','sale','title','Employee sale','amount',125,'currency_code','KES'))->>'id'),
  '30000000-0000-4000-8000-000000000001','identical sync retry returns the original entry');
-select throws_ok($select biztrack.sync_entry('20000000-0000-4000-8000-000000000001',
+select throws_ok($test$select biztrack.sync_entry('20000000-0000-4000-8000-000000000001',
  jsonb_build_object('id','30000000-0000-4000-8000-000000000001','business_id',(select business_id from bt_fixture),
  'entry_type','sale','title','Changed sale','amount',125,'currency_code','KES'))$,
- 'P0001','Mutation ID reused with different payload','sync rejects a reused mutation ID with a changed payload');
+ 'P0001','Mutation ID reused with different payload','sync rejects a reused mutation ID with a changed payload'$test$);
 reset role;
 
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
