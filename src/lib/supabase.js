@@ -92,14 +92,21 @@ export async function getWorkspaceTeam(businessId) {
   if (membershipError) throw membershipError;
   if (rolesError) throw rolesError;
   const ids = (memberships || []).map(m => m.user_id);
-  const { data: profiles, error: profilesError } = ids.length
-    ? await db.from("profiles").select("id,full_name").in("id", ids)
-    : { data: [], error: null };
+  const membershipIds = (memberships || []).map(m => m.id);
+  const [{ data: profiles, error: profilesError }, { data: overrides, error: overridesError }, { data: permissions, error: permissionsError }] = await Promise.all([
+    ids.length ? db.from("profiles").select("id,full_name").in("id", ids) : Promise.resolve({ data: [], error: null }),
+    membershipIds.length ? db.from("member_permissions").select("membership_id,permission_id,granted").in("membership_id", membershipIds) : Promise.resolve({ data: [], error: null }),
+    db.from("permissions").select("id,permission_key"),
+  ]);
   if (profilesError) throw profilesError;
+  if (overridesError) throw overridesError;
+  if (permissionsError) throw permissionsError;
   const profileMap = new Map((profiles || []).map(p => [p.id, p]));
   const roleMap = new Map((roles || []).map(r => [r.id, r]));
+  const permissionMap = new Map((permissions || []).map(p => [p.id, p.permission_key]));
+  const overrideMap = new Map((overrides || []).map(p => [`${p.membership_id}:${permissionMap.get(p.permission_id)}`, p.granted]));
   return {
-    members: (memberships || []).map(m => ({ ...m, profile: profileMap.get(m.user_id), role: roleMap.get(m.role_id) })),
+    members: (memberships || []).map(m => ({ ...m, profile: profileMap.get(m.user_id), role: roleMap.get(m.role_id), canReadAll: overrideMap.get(`${m.id}:entries.read_all`) === true })),
     roles: roles || [],
   };
 }
