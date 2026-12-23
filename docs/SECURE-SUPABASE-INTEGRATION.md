@@ -21,9 +21,10 @@ The connected database already contains two rental-application migrations that a
 ## Client integration
 
 - `src/lib/supabase.js` creates a browser client scoped to `biztrack`.
-- `src/lib/offlineQueue.js` stores durable pending entry mutations in IndexedDB and calls the `sync_entry` RPC.
-- The outbox retains failures and only marks a record synced after the server acknowledges it.
-- The existing dashboard UI has not yet been switched from its localStorage demo data to this cloud store. Do not treat the integration helpers as proof that the deployed UI is connected.
+- `src/main.jsx` now uses Supabase Auth for sign-in/sign-up, loads the user's workspaces, supports workspace switching, and reads entries from the tenant-scoped `biztrack.entries` table.
+- Quick Entry writes to IndexedDB first, then calls the `sync_entry` RPC when online. Pending outbox records are restored on startup even without connectivity.
+- The existing local-only preview remains available only when Supabase environment variables are absent. Cloud mode does not write the dashboard's entry list to localStorage.
+- Invitation acceptance/management UI, employee permission controls, cloud inventory settings, and production email delivery are not yet connected.
 
 ## Offline protocol
 
