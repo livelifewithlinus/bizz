@@ -507,10 +507,8 @@ returns uuid language plpgsql security definer set search_path=pg_catalog,biztra
 declare v_id uuid; v_email text:=lower(trim(p_email));
 begin
  if not biztrack_private.is_owner(p_business) then raise exception 'Owner permission required'; end if;
- if v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+
- then raise exception 'Invalid email'; end if;
- if p_ttl<=interval '0' or p_ttl>interval '30 days' or p_token_hash !~ '^[0-9a-f]{64}
- then raise exception 'Invalid token or expiry'; end if;
+ if v_email is null or length(v_email)>254 or position('@' in v_email)<=1 or position('@' in substring(v_email from position('@' in v_email)+1))>0 or position('.' in split_part(v_email,'@',2))<2 or right(v_email,1)='.' then raise exception 'Invalid email'; end if;
+ if p_ttl<=interval '0' or p_ttl>interval '30 days' or length(p_token_hash)<>64 or p_token_hash ~ '[^0-9a-f]' then raise exception 'Invalid token or expiry'; end if;
  if not exists(select 1 from biztrack.roles where id=p_role and business_id=p_business) then raise exception 'Role mismatch'; end if;
  update biztrack.invitations set status='expired' where business_id=p_business and status='pending' and expires_at<=now();
  insert into biztrack.invitations(business_id,email,role_id,token_hash,expires_at,invited_by)
