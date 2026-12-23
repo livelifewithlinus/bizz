@@ -1,0 +1,3 @@
+-- Local-only history placeholder for the shared Supabase project's pre-existing Rental Property Management System migration.
+-- Its original SQL is intentionally not copied into the BizTrack repository or replayed by BizTrack.
+-- BizTrack uses a separate schema and does not depend on the rental application's objects.

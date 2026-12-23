@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, BriefcaseBusiness, CalendarDays, Check, ChevronDown, CircleHelp, Download, FilePlus2, Filter, LayoutDashboard, Menu, MoreHorizontal, Plus, Search, Settings, ShieldCheck, ShoppingBag, Sparkles, TrendingUp, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import "./styles.css";
+import { supabase, supabaseConfigured, biztrackDb, createWorkspace, getMyWorkspaces, signIn, signUp } from "./lib/supabase.js";
+import { queueEntry, getQueuedEntries, syncQueuedEntries } from "./lib/offlineQueue.js";
+import { createEmployeeInvitation, acceptEmployeeInvitation, getWorkspaceTeam, setEmployeeStatus, setEmployeePermission } from "./lib/supabase.js";
 
 const starter = [
   {id:"1",type:"sale",title:"Walk-in sale",category:"Sales",amount:12500,note:"Daily counter sales",date:new Date().toISOString(),createdBy:"You"},
@@ -11,7 +14,7 @@ const starter = [
 const money = n => new Intl.NumberFormat("en-KE",{style:"currency",currency:"KES",maximumFractionDigits:0}).format(Number(n)||0);
 const dateLabel = d => new Date(d).toLocaleDateString("en-KE",{day:"numeric",month:"short",year:"numeric"});
 function App(){
-  const [entries,setEntries] = useState(()=>{try{return JSON.parse(localStorage.getItem("biztrack.entries"))||starter}catch{return starter}});
+  const [entries,setEntries] = useState(()=>{if(supabaseConfigured)return [];try{return JSON.parse(localStorage.getItem("biztrack.entries"))||starter}catch{return starter}});
   const [tab,setTab] = useState("Overview");
   const [modal,setModal] = useState(false);
   const [online,setOnline] = useState(navigator.onLine);
@@ -20,23 +23,141 @@ function App(){
   const [currency,setCurrency] = useState(localStorage.getItem("biztrack.currency")||"KES");
   const [business,setBusiness] = useState(localStorage.getItem("biztrack.business")||"My Business");
   const [inventory,setInventory] = useState(localStorage.getItem("biztrack.inventory")==="true");
+  const [authReady,setAuthReady] = useState(!supabaseConfigured);
+  const [user,setUser] = useState(null);
+  const [authMode,setAuthMode] = useState("signin");
+  const [authEmail,setAuthEmail] = useState("");
+  const [authPassword,setAuthPassword] = useState("");
+  const [authName,setAuthName] = useState("");
+  const [authError,setAuthError] = useState("");
+  const [newBusinessName,setNewBusinessName] = useState("");
+  const [workspaces,setWorkspaces] = useState([]);
+  const [activeWorkspaceId,setActiveWorkspaceId] = useState("");
+  const [inviteToken] = useState(()=>new URLSearchParams(window.location.search).get("invite")||"");
+  const [invitePending,setInvitePending] = useState(()=>Boolean(new URLSearchParams(window.location.search).get("invite")));
+  const [team,setTeam] = useState([]);
+  const [teamRoles,setTeamRoles] = useState([]);
+  const [inviteEmail,setInviteEmail] = useState("");
+  const [inviteRoleId,setInviteRoleId] = useState("");
+  const [inviteUrl,setInviteUrl] = useState("");
+  const [teamBusy,setTeamBusy] = useState(false);
   const [form,setForm] = useState({type:"sale",title:"",category:"Sales",amount:"",note:"",date:new Date().toISOString().slice(0,10)});
-  useEffect(()=>{localStorage.setItem("biztrack.entries",JSON.stringify(entries))},[entries]);
+  useEffect(()=>{if(!supabaseConfigured)localStorage.setItem("biztrack.entries",JSON.stringify(entries))},[entries]);
   useEffect(()=>{const up=()=>setOnline(true),down=()=>setOnline(false);addEventListener("online",up);addEventListener("offline",down);if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});return()=>{removeEventListener("online",up);removeEventListener("offline",down)}},[]);
-  useEffect(()=>{localStorage.setItem("biztrack.currency",currency);localStorage.setItem("biztrack.business",business);localStorage.setItem("biztrack.inventory",String(inventory))},[currency,business,inventory]);
+  useEffect(()=>{if(!supabaseConfigured){localStorage.setItem("biztrack.currency",currency);localStorage.setItem("biztrack.business",business);localStorage.setItem("biztrack.inventory",String(inventory))}},[currency,business,inventory]);
+  useEffect(()=>{
+    if(!supabaseConfigured)return;
+    let alive=true;
+    const loadWorkspaces=async currentUser=>{
+      if(!currentUser)return;
+      try{
+        const rows=await getMyWorkspaces();
+        if(!alive)return;
+        setWorkspaces(rows);
+        const saved=localStorage.getItem("biztrack.activeWorkspace");
+        const chosen=rows.find(x=>x.id===saved)||rows[0];
+        setActiveWorkspaceId(chosen?.id||"");
+        if(chosen){setBusiness(chosen.name);setCurrency(chosen.currency_code||"KES")}
+      }catch(error){if(alive)setAuthError(error.message||"Could not load workspaces")}
+    };
+    supabase.auth.getSession().then(({data})=>{if(!alive)return;setUser(data.session?.user||null);setAuthReady(true);if(data.session?.user)loadWorkspaces(data.session.user)});
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setUser(session?.user||null);if(session?.user)loadWorkspaces(session.user);else{setWorkspaces([]);setActiveWorkspaceId("")}});
+    return()=>{alive=false;subscription.unsubscribe()};
+  },[]);
+  useEffect(()=>{
+    if(!supabaseConfigured||!user||!activeWorkspaceId)return;
+    let alive=true;
+    (async()=>{
+      try{
+        if(navigator.onLine)await syncQueuedEntries(supabase,activeWorkspaceId);
+        const queued=await getQueuedEntries();
+        if(navigator.onLine){
+          try{const {data:moduleRow,error}=await biztrackDb().from("module_settings").select("enabled").eq("business_id",activeWorkspaceId).eq("module_key","inventory").maybeSingle();if(error)throw error;if(alive)setInventory(Boolean(moduleRow?.enabled))}
+          catch(moduleError){console.warn("Could not refresh workspace module settings:",moduleError)}
+        }
+        const pending=queued.filter(x=>x.businessId===activeWorkspaceId&&x.status!=="synced").map(x=>({id:x.recordId,...x.payload,type:x.payload.entry_type,date:x.payload.occurred_at,createdBy:"You",amount:Number(x.payload.amount)||0}));
+        let server=[];
+        if(navigator.onLine){
+          try{
+            const {data,error}=await biztrackDb().from("entries").select("id,entry_type,title,category,amount,note,occurred_at,created_by,status").eq("business_id",activeWorkspaceId).order("occurred_at",{ascending:false});
+            if(error)throw error;
+            server=(data||[]).map(x=>({id:x.id,type:x.entry_type,title:x.title,category:x.category,amount:Number(x.amount)||0,note:x.note||"",date:x.occurred_at,createdBy:x.created_by===user.id?"You":"Team member"}));
+          }catch(fetchError){console.warn("BizTrack is showing the local outbox while cloud data is unavailable:",fetchError)}
+        }
+        if(!alive)return;
+        const ids=new Set(server.map(x=>x.id));
+        setEntries([...pending.filter(x=>!ids.has(x.id)),...server]);
+      }catch(error){console.error("BizTrack cloud load:",error)}
+    })();
+    return()=>{alive=false};
+  },[user,activeWorkspaceId,online]);
+  useEffect(()=>{
+    if(!supabaseConfigured||!user||!inviteToken||!invitePending)return;
+    let alive=true;
+    (async()=>{
+      try{
+        const businessId=await acceptEmployeeInvitation(inviteToken);
+        if(!alive)return;
+        window.history.replaceState({},document.title,window.location.pathname);
+        const rows=await getMyWorkspaces();
+        if(!alive)return;
+        setWorkspaces(rows);
+        setActiveWorkspaceId(businessId);
+        const joined=rows.find(x=>x.id===businessId);
+        if(joined){setBusiness(joined.name);setCurrency(joined.currency_code||"KES")}
+        setInvitePending(false);
+        setAuthError("");
+      }catch(error){if(alive){setAuthError(error.message||"Invitation could not be accepted");setInvitePending(false)}}
+    })();
+    return()=>{alive=false};
+  },[user,inviteToken,invitePending]);
+  async function submitAuth(e){e.preventDefault();setAuthError("");try{if(authMode==="signin"){const result=await signIn(authEmail,authPassword);setUser(result.user)}else{const result=await signUp(authEmail,authPassword,authName);if(!result.session)setAuthError("Check your email to confirm your account, then sign in.");else setUser(result.user)}}catch(error){setAuthError(error.message||"Authentication failed")}}
+  async function makeWorkspace(e){e.preventDefault();setAuthError("");try{const id=await createWorkspace(newBusinessName,currency);const rows=await getMyWorkspaces();setWorkspaces(rows);setActiveWorkspaceId(id);setBusiness(newBusinessName);localStorage.setItem("biztrack.activeWorkspace",id)}catch(error){setAuthError(error.message||"Could not create workspace")}}
+  async function signOut(){await supabase.auth.signOut();setUser(null);setActiveWorkspaceId("");setWorkspaces([])}
+  async function toggleInventory(next){try{if(supabaseConfigured&&user&&activeWorkspaceId){const {error}=await biztrackDb().rpc("set_inventory_enabled",{p_business_id:activeWorkspaceId,p_enabled:next});if(error)throw error}setInventory(next)}catch(error){setAuthError(error.message||"Inventory setting could not be changed")}}
   const totalSales=entries.filter(x=>x.type==="sale").reduce((s,x)=>s+Number(x.amount),0);
   const totalExpenses=entries.filter(x=>x.type==="expense").reduce((s,x)=>s+Number(x.amount),0);
   const net=totalSales-totalExpenses;
   const visible=useMemo(()=>entries.filter(x=>(filter==="all"||x.type===filter)&&[x.title,x.category,x.note].join(" ").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>new Date(b.date)-new Date(a.date)),[entries,filter,query]);
   const fmt=n=>new Intl.NumberFormat("en-KE",{style:"currency",currency,maximumFractionDigits:0}).format(Number(n)||0);
-  function save(e){e.preventDefault();if(!form.title.trim()||!form.amount||Number(form.amount)<=0)return;setEntries(prev=>[{...form,id:crypto.randomUUID(),amount:Number(form.amount),date:new Date(form.date+"T12:00:00").toISOString(),createdBy:"You"},...prev]);setForm({type:"sale",title:"",category:"Sales",amount:"",note:"",date:new Date().toISOString().slice(0,10)});setModal(false)}
+  async function save(e){e.preventDefault();if(!form.title.trim()||(form.type!=="activity"&&(!form.amount||Number(form.amount)<=0)))return;const entry={...form,id:crypto.randomUUID(),amount:Number(form.amount)||null,date:new Date(form.date+"T12:00:00").toISOString(),createdBy:"You"};if(supabaseConfigured&&user&&activeWorkspaceId){try{const queued=await queueEntry(form,activeWorkspaceId);setEntries(prev=>[{...entry,id:queued.recordId,date:queued.payload.occurred_at},...prev]);if(navigator.onLine)await syncQueuedEntries(supabase,activeWorkspaceId)}catch(error){setAuthError(error.message||"Entry could not be queued");return}}else setEntries(prev=>[entry,...prev]);setForm({type:"sale",title:"",category:"Sales",amount:"",note:"",date:new Date().toISOString().slice(0,10)});setModal(false)}
   function exportCSV(){const rows=[["Date","Type","Title","Category","Amount","Note"],...visible.map(x=>[dateLabel(x.date),x.type,x.title,x.category,x.amount,x.note])];const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="biztrack-entries.csv";a.click();URL.revokeObjectURL(a.href)}
   const nav=[["Overview",LayoutDashboard],["Entries",Activity],["Reports",BarChart3],["Inventory",ShoppingBag],["Settings",Settings]];
+  const activeWorkspace=workspaces.find(w=>w.id===activeWorkspaceId);
+  const isOwner=!supabaseConfigured||activeWorkspace?.owner_id===user?.id;
+  useEffect(()=>{
+    if(!supabaseConfigured||!user||!activeWorkspaceId||!isOwner)return;
+    let alive=true;
+    setTeamBusy(true);
+    getWorkspaceTeam(activeWorkspaceId).then(result=>{if(alive){setTeam(result.members);setTeamRoles(result.roles);if(!inviteRoleId&&result.roles[0])setInviteRoleId(result.roles[0].id)}})
+      .catch(error=>{if(alive)setAuthError(error.message||"Could not load team")})
+      .finally(()=>{if(alive)setTeamBusy(false)});
+    return()=>{alive=false};
+  },[user,activeWorkspaceId,isOwner]);
+  async function sendEmployeeInvite(e){
+    e.preventDefault();setAuthError("");setInviteUrl("");
+    try{const roleId=inviteRoleId||teamRoles[0]?.id;if(!roleId)throw new Error("No employee role is available for this workspace.");const result=await createEmployeeInvitation(activeWorkspaceId,inviteEmail,roleId);setInviteUrl(result.inviteUrl);setInviteEmail("")}
+    catch(error){setAuthError(error.message||"Invitation could not be created")}
+  }
+  async function changeEmployeeStatus(member,status){
+    setAuthError("");
+    try{await setEmployeeStatus(activeWorkspaceId,member.id,status);const result=await getWorkspaceTeam(activeWorkspaceId);setTeam(result.members)}
+    catch(error){setAuthError(error.message||"Member status could not be changed")}
+  }
+  async function toggleEmployeeReadAll(member){
+    setAuthError("");
+    try{await setEmployeePermission(activeWorkspaceId,member.id,"entries.read_all",!member.canReadAll);const result=await getWorkspaceTeam(activeWorkspaceId);setTeam(result.members)}
+    catch(error){setAuthError(error.message||"Employee permission could not be changed")}
+  }
+  if(supabaseConfigured&&!authReady)return <div className="auth-screen"><div className="auth-card"><h1>BizTrack</h1><p>Securing your workspace…</p></div></div>;
+  if(supabaseConfigured&&!user)return <div className="auth-screen"><form className="auth-card" onSubmit={submitAuth}><div className="brandmark"><Activity size={22}/></div><div className="eyebrow">BUSINESS, IN CONTROL.</div><h1>{authMode==="signin"?"Welcome back":"Create your account"}</h1><p>Sign in to access your business workspace, or create a free account.</p>{authMode==="signup"&&<input required placeholder="Your full name" value={authName} onChange={e=>setAuthName(e.target.value)}/>}<input required type="email" placeholder="Email address" value={authEmail} onChange={e=>setAuthEmail(e.target.value)}/><input required type="password" minLength="8" placeholder="Password (at least 8 characters)" value={authPassword} onChange={e=>setAuthPassword(e.target.value)}/>{authError&&<p className="form-error">{authError}</p>}<button className="primary submit-btn">{authMode==="signin"?"Sign in":"Create free account"}</button><button type="button" className="text-btn" onClick={()=>{setAuthMode(authMode==="signin"?"signup":"signin");setAuthError("")}}>{authMode==="signin"?"New to BizTrack? Create an account":"Already registered? Sign in"}</button></form></div>;
+  if(supabaseConfigured&&user&&!activeWorkspaceId&&invitePending)return <div className="auth-screen"><div className="auth-card"><h1>Joining workspace…</h1><p>Verifying your invitation and setting up access.</p>{authError&&<p className="form-error">{authError}</p>}</div></div>;
+  if(supabaseConfigured&&user&&!activeWorkspaceId)return <div className="auth-screen"><form className="auth-card" onSubmit={makeWorkspace}><div className="brandmark"><BriefcaseBusiness size={22}/></div><div className="eyebrow">YOUR FIRST WORKSPACE</div><h1>Set up your business</h1><p>Create a workspace to start recording sales, expenses and activity. Employees can join by invitation.</p><input required minLength="1" maxLength="120" placeholder="Business or workspace name" value={newBusinessName} onChange={e=>setNewBusinessName(e.target.value)}/><select value={currency} onChange={e=>setCurrency(e.target.value)}><option value="KES">KES — Kenyan Shilling</option><option value="USD">USD — US Dollar</option><option value="GBP">GBP — Pound Sterling</option><option value="EUR">EUR — Euro</option></select>{authError&&<p className="form-error">{authError}</p>}<button className="primary submit-btn">Create workspace</button><button type="button" className="text-btn" onClick={signOut}>Sign out</button></form></div>;
   return <div className="app">
     <aside className="sidebar"><div className="brand"><div className="brandmark"><Activity size={21}/></div><div><b>BizTrack</b><small>BUSINESS, IN CONTROL.</small></div></div>
-      <div className="workspace"><div className="workspace-icon"><BriefcaseBusiness size={17}/></div><div className="workspace-copy"><small>WORKSPACE</small><b>{business}</b></div><ChevronDown size={15}/></div>
+      <div className="workspace"><div className="workspace-icon"><BriefcaseBusiness size={17}/></div><div className="workspace-copy"><small>WORKSPACE</small>{supabaseConfigured?<select aria-label="Choose workspace" value={activeWorkspaceId} onChange={e=>{const w=workspaces.find(x=>x.id===e.target.value);setActiveWorkspaceId(e.target.value);localStorage.setItem("biztrack.activeWorkspace",e.target.value);if(w){setBusiness(w.name);setCurrency(w.currency_code||"KES")}}}>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select>:<b>{business}</b>}</div><ChevronDown size={15}/></div>
       <div className="nav-label">WORKSPACE</div><nav>{nav.map(([name,Icon])=><button key={name} className={tab===name?"nav-item active":"nav-item"} onClick={()=>setTab(name)}><Icon size={18}/><span>{name}</span>{name==="Inventory"&&inventory&&<i className="nav-dot"/>}</button>)}</nav>
-      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={17}/></div><b>Need a hand?</b><p>Your business overview, without the busywork.</p><button onClick={()=>setTab("Settings")}>Explore settings <span>→</span></button></div><div className="profile"><div className="avatar">Y</div><div><b>Your workspace</b><small>Local account</small></div><MoreHorizontal size={18}/></div></div>
+      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={17}/></div><b>Need a hand?</b><p>Your business overview, without the busywork.</p><button onClick={()=>setTab("Settings")}>Explore settings <span>→</span></button></div><div className="profile"><div className="avatar">{user?.email?.[0]?.toUpperCase()||"Y"}</div><div><b>{user?.email||"Your workspace"}</b><small>{supabaseConfigured?"Signed in":"Local account"}</small></div>{supabaseConfigured?<button className="icon-btn" title="Sign out" onClick={signOut}><X size={16}/></button>:<MoreHorizontal size={18}/>}</div></div>
     </aside>
     <main className="main"><header className="topbar"><div className="crumb"><span>Workspace</span><span className="slash">/</span><b>{tab}</b></div><div className="top-actions"><div className={online?"connection":"connection offline"}>{online?<Wifi size={14}/>:<WifiOff size={14}/>}<span>{online?"Online":"Offline mode"}</span></div><button className="icon-btn" aria-label="Notifications"><Bell size={18}/></button><div className="avatar small-avatar">Y</div></div></header>
       <div className="content">
@@ -47,8 +168,8 @@ function App(){
       <div className="bottom-grid"><div className="insight-card"><div className="insight-symbol"><TrendingUp size={19}/></div><div><b>Keep your records current</b><p>Capture sales and expenses as they happen. Your totals update automatically.</p></div></div><div className="sync-card"><div className="sync-icon"><ShieldCheck size={19}/></div><div><b>{online?"Your device is connected":"You're working offline"}</b><p>{online?"Entries on this device are saved locally.":"You can keep recording. Entries remain on this device."}</p></div></div></div></>}
       {tab==="Entries"&&<><PageTitle eyebrow="YOUR BUSINESS RECORD" title="All entries" desc="Every sale, expense and activity you've recorded." action={<button className="primary" onClick={()=>setModal(true)}><Plus size={17}/> Quick entry</button>}/><div className="panel"><div className="entries-tools"><div className="searchbox"><Search size={16}/><input placeholder="Search entries..." value={query} onChange={e=>setQuery(e.target.value)}/></div><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All entries</option><option value="sale">Sales</option><option value="expense">Expenses</option><option value="activity">Activities</option></select><button className="subtle-btn" onClick={exportCSV}><Download size={15}/> Export CSV</button></div><EntryList entries={visible} fmt={fmt} empty="No entries match your search."/></div></>}
       {tab==="Reports"&&<><PageTitle eyebrow="BUSINESS PERFORMANCE" title="Reports" desc="A simple picture of your recorded business activity."/><div className="stats"><Stat title="Sales" value={fmt(totalSales)} note="Recorded revenue" icon={ArrowUpRight} tone="green"/><Stat title="Expenses" value={fmt(totalExpenses)} note="Recorded outflow" icon={ArrowDownLeft} tone="orange"/><Stat title="Net position" value={fmt(net)} note="Sales less expenses" icon={Wallet} tone="dark"/></div><div className="panel report-panel"><h3>Performance summary</h3><div className="bar-row"><span>Sales</span><div className="bar-track"><i style={{width:(totalSales+totalExpenses?totalSales/(totalSales+totalExpenses)*100:0)+"%"}}/></div><b>{fmt(totalSales)}</b></div><div className="bar-row"><span>Expenses</span><div className="bar-track expense"><i style={{width:(totalSales+totalExpenses?totalExpenses/(totalSales+totalExpenses)*100:0)+"%"}}/></div><b>{fmt(totalExpenses)}</b></div><p className="muted-note">Summary is based on all entries currently stored on this device.</p><button className="subtle-btn" onClick={exportCSV}><Download size={15}/> Download entries CSV</button></div></>}
-      {tab==="Inventory"&&<><PageTitle eyebrow="STOCK CONTROL" title="Inventory" desc="An optional module for tracking products and stock."/><div className="panel inventory-panel"><div className="inventory-art"><ShoppingBag size={26}/></div><h3>{inventory?"Inventory module is enabled":"Inventory is switched off"}</h3><p>{inventory?"Inventory is enabled for this workspace. Product and stock movement management will be connected in a future release.":"Keep the workspace simple. Enable inventory when you need to track products and stock."}</p><button className={inventory?"subtle-btn":"primary"} onClick={()=>setInventory(!inventory)}>{inventory?"Disable inventory":"Enable inventory"}</button></div></>}
-      {tab==="Settings"&&<><PageTitle eyebrow="PREFERENCES" title="Workspace settings" desc="Adjust the basics for your business workspace."/><div className="panel settings-panel"><div className="setting-row"><div><b>Business name</b><p>Give this workspace a name.</p></div><input value={business} onChange={e=>setBusiness(e.target.value)} maxLength="40"/></div><div className="setting-row"><div><b>Display currency</b><p>Used for totals and entry amounts.</p></div><select value={currency} onChange={e=>setCurrency(e.target.value)}><option value="KES">KES — Kenyan Shilling</option><option value="USD">USD — US Dollar</option><option value="GBP">GBP — Pound Sterling</option><option value="EUR">EUR — Euro</option></select></div><div className="setting-row"><div><b>Inventory module</b><p>Optional stock tracking module.</p></div><button className="subtle-btn" onClick={()=>setInventory(!inventory)}>{inventory?"Enabled":"Disabled"}</button></div><div className="notice"><ShieldCheck size={18}/><div><b>Local-first preview</b><p>This version stores records in this browser on this device. It does not yet provide accounts, employee invitations, shared workspaces or cloud synchronization. Do not use it as the sole copy of important business records.</p></div></div><button className="danger-btn" onClick={()=>{if(confirm("Delete all BizTrack entries stored in this browser?"))setEntries([])}}>Clear local entries</button></div></>}
+      {tab==="Inventory"&&<><PageTitle eyebrow="STOCK CONTROL" title="Inventory" desc="An optional module for tracking products and stock."/><div className="panel inventory-panel"><div className="inventory-art"><ShoppingBag size={26}/></div><h3>{inventory?"Inventory module is enabled":"Inventory is switched off"}</h3><p>{inventory?"Inventory is enabled for this workspace. Product and stock movement management will be connected in a future release.":"Keep the workspace simple. Enable inventory when you need to track products and stock."}</p>{isOwner&&<button className={inventory?"subtle-btn":"primary"} onClick={()=>toggleInventory(!inventory)}>{inventory?"Disable inventory":"Enable inventory"}</button>}{!isOwner&&<p className="muted-note">Only the workspace owner can change this module.</p> }</div></>}
+      {tab==="Settings"&&<><PageTitle eyebrow="PREFERENCES" title="Workspace settings" desc="Manage your business workspace and team access."/><div className="panel settings-panel"><div className="setting-row"><div><b>Business name</b><p>{supabaseConfigured?"Managed by the workspace owner.":"Give this workspace a name."}</p></div><input value={business} onChange={e=>setBusiness(e.target.value)} maxLength="40" disabled={supabaseConfigured}/></div><div className="setting-row"><div><b>Display currency</b><p>Used for totals and entry amounts.</p></div><select value={currency} onChange={e=>setCurrency(e.target.value)} disabled={supabaseConfigured}><option value="KES">KES — Kenyan Shilling</option><option value="USD">USD — US Dollar</option><option value="GBP">GBP — Pound Sterling</option><option value="EUR">EUR — Euro</option></select></div><div className="setting-row"><div><b>Inventory module</b><p>Optional stock tracking module.</p></div>{isOwner?<button className="subtle-btn" onClick={()=>toggleInventory(!inventory)}>{inventory?"Enabled":"Disabled"}</button>:<span>{inventory?"Enabled":"Disabled"}</span>}</div>{supabaseConfigured&&isOwner&&<section className="team-manager"><div className="team-heading"><div><div className="eyebrow">PEOPLE & ACCESS</div><h3>Team members</h3><p>Invite employees and control what they can see.</p></div><span className="team-count">{team.length} members</span></div><form className="invite-form" onSubmit={sendEmployeeInvite}><input required type="email" placeholder="Employee email address" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)}/><select aria-label="Employee role" value={inviteRoleId} onChange={e=>setInviteRoleId(e.target.value)}>{teamRoles.map(role=><option key={role.id} value={role.id}>{role.name}</option>)}</select><button className="primary" type="submit">Create invitation</button></form>{inviteUrl&&<div className="invite-link"><div><b>Invitation ready</b><small>Share this one-time link with the employee. It expires in 7 days.</small><code>{inviteUrl}</code></div><button className="subtle-btn" type="button" onClick={()=>navigator.clipboard.writeText(inviteUrl)}>Copy link</button></div>}{teamBusy?<p className="muted-note">Loading team…</p>:team.length===0?<p className="muted-note">No employees have joined this workspace yet.</p>:<div className="team-list">{team.map(member=><div className="team-member" key={member.id}><div className="team-member-info"><b>{member.profile?.full_name||"Team member"}</b><small>{member.role?.name||"Employee"} · {member.status}</small></div><button type="button" className="subtle-btn" onClick={()=>toggleEmployeeReadAll(member)}>{member.canReadAll?"Revoke view all":"Allow view all"}</button>{member.status==="active"?<button type="button" className="danger-btn" onClick={()=>changeEmployeeStatus(member,"suspended")}>Suspend</button>:member.status==="suspended"?<button type="button" className="subtle-btn" onClick={()=>changeEmployeeStatus(member,"active")}>Reactivate</button>:<span className="muted-note">Removed</span>}</div>)}</div>}</section>}{authError&&<p className="form-error">{authError}</p>}<div className="notice"><ShieldCheck size={18}/><div><b>{supabaseConfigured?"Cloud workspace":"Local-first preview"}</b><p>{supabaseConfigured?"Business entries are stored in your isolated BizTrack workspace. Invitation links are one-time and expire after seven days.":"This version stores records in this browser on this device. It does not provide accounts, employee invitations, shared workspaces or cloud synchronization. Do not use it as the sole copy of important business records."}</p></div></div>{!supabaseConfigured&&<button className="danger-btn" onClick={()=>{if(confirm("Delete all BizTrack entries stored in this browser?"))setEntries([])}}>Clear local entries</button>}</div></>}
       <footer>BizTrack <span>·</span> A simpler way to stay on top of business.</footer>
       </div>
     </main>

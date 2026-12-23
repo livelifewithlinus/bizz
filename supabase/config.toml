@@ -2,8 +2,8 @@ project_id = "biztrack"
 
 [api]
 enabled = true
-schemas = ["public", "graphql_public"]
-extra_search_path = ["public", "extensions"]
+schemas = ["public", "graphql_public", "biztrack"]
+extra_search_path = ["public", "extensions", "biztrack"]
 max_rows = 1000
 
 [db]

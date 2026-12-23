@@ -1,0 +1,28 @@
+name: BizTrack validation
+
+on:
+  push:
+    branches: [main, feat/biztrack-secure-supabase-sync]
+
+concurrency:
+  group: biztrack-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
+
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npx --yes supabase@3.7.0 start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor
+      - run: npx --yes supabase@3.7.0 db reset --local
+      - run: npx --yes supabase@3.7.0 test db
