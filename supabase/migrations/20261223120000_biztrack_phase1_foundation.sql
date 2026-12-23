@@ -103,7 +103,7 @@ as $$ select exists(select 1 from biztrack.businesses b where b.id=p_business an
 create or replace function biztrack_private.active_member(p_business uuid)
 returns boolean language sql stable security definer
 set search_path = pg_catalog, biztrack, auth
-as $$ select exists(select 1 from biztrack.memberships m join biztrack.businesses b on b.id=m.business_id where m.business_id=p_business and m.user_id=(select auth.uid()) and m.status='active' and b.status='active') $;
+as $$ select exists(select 1 from biztrack.memberships m join biztrack.businesses b on b.id=m.business_id where m.business_id=p_business and m.user_id=(select auth.uid()) and m.status='active' and b.status='active') $$;
 
 create or replace function biztrack_private.can(p_business uuid,p_key text)
 returns boolean language sql stable security definer set search_path=pg_catalog,biztrack,auth
