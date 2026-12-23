@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(11);
 
 select is((select count(*) from pg_class c
  join pg_namespace n on n.oid=c.relnamespace
@@ -54,6 +54,18 @@ select ok(not has_table_privilege('authenticated','biztrack.sync_receipts','INSE
  and not has_table_privilege('authenticated','biztrack.sync_receipts','UPDATE')
  and not has_table_privilege('authenticated','biztrack.sync_receipts','DELETE'),
  'sync receipts cannot be forged or modified directly by clients');
+
+select ok(
+ not has_table_privilege('authenticated','biztrack.inventory_movements','INSERT')
+ and not has_table_privilege('authenticated','biztrack.inventory_movements','UPDATE')
+ and not has_table_privilege('authenticated','biztrack.inventory_movements','DELETE')
+ and not has_table_privilege('authenticated','biztrack.sales','INSERT')
+ and not has_table_privilege('authenticated','biztrack.sales','UPDATE')
+ and not has_table_privilege('authenticated','biztrack.sales','DELETE')
+ and not has_table_privilege('authenticated','biztrack.sale_items','INSERT')
+ and not has_table_privilege('authenticated','biztrack.sale_items','UPDATE')
+ and not has_table_privilege('authenticated','biztrack.sale_items','DELETE'),
+ 'authenticated clients cannot directly mutate stock ledger, sales or sale lines');
 
 select * from finish();
 rollback;
