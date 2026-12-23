@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
@@ -16,5 +17,7 @@
     "lucide-react": "latest",
     "@supabase/supabase-js": "^2.89.0"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.4"
+  }
 }
