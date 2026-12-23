@@ -21,9 +21,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
-        with:
-          version: 2.194.4
-      - run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor
-      - run: supabase db reset --local
-      - run: supabase test db
+      - run: npx --yes supabase@2.194.4 start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor
+      - run: npx --yes supabase@2.194.4 db reset --local
+      - run: npx --yes supabase@2.194.4 test db
