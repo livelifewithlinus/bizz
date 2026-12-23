@@ -1,5 +1,5 @@
 begin;
-select plan(11);
+select plan(12);
 
 select is((select count(*) from pg_class c
  join pg_namespace n on n.oid=c.relnamespace
@@ -66,6 +66,11 @@ select ok(
  and not has_table_privilege('authenticated','biztrack.sale_items','UPDATE')
  and not has_table_privilege('authenticated','biztrack.sale_items','DELETE'),
  'authenticated clients cannot directly mutate stock ledger, sales or sale lines');
+
+select ok(
+ not has_table_privilege('authenticated','biztrack.products','SELECT')
+ and not has_table_privilege('authenticated','biztrack.sale_items','SELECT'),
+ 'authenticated clients cannot directly read product costs or immutable sale-line cost snapshots');
 
 select * from finish();
 rollback;
