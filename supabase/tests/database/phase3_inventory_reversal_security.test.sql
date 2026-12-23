@@ -73,7 +73,7 @@ select throws_ok($test$insert into biztrack.inventory_movements(
 )$test$,
  '42501',null,'direct inventory ledger insert is denied');
 update phase3_inventory_fixture set sale_id=(biztrack.post_product_sale(
- business_id,'98000000-0000-4000-8000-000000000003',now(),
+ business_id,'98000000-0000-4000-8000-000000000003','2026-12-23T10:00:00Z'::timestamptz,
  jsonb_build_array(jsonb_build_object('product_id',product_id,'quantity',3)),
  'Sale to reverse'
 )->>'sale_id')::uuid;
