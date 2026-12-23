@@ -1,6 +1,6 @@
 -- BizTrack Phase 3: multi-role assignment, explicit overrides and owner-only role administration.
 begin;
-select plan(17);
+select plan(22);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values
@@ -60,6 +60,31 @@ select throws_ok($test$select biztrack.set_role_permissions((select business_id 
  'P0001','Owner permission required','employee cannot edit role permissions');
 reset role;
 
+-- Remove the broad inventory permission to prove the narrower RPC permissions work.
+select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"11000000-0000-4000-8000-000000000001","role":"authenticated","email":"role-owner@biztrack.test"}',true);
+set local role authenticated;
+select biztrack.set_role_permissions((select business_id from bt_role_fixture),(select inventory_role from bt_role_fixture),
+ array['inventory.read','products.read','products.create','inventory.receive','inventory.adjust']);
+select biztrack.clear_member_permission((select business_id from bt_role_fixture),(select membership_id from bt_role_fixture),'inventory.manage');
+select biztrack.set_inventory_enabled((select business_id from bt_role_fixture),true);
+reset role;
+
+select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","email":"role-employee@biztrack.test"}',true);
+set local role authenticated;
+select ok(not biztrack_private.can((select business_id from bt_role_fixture),'inventory.manage'),'removing the broad permission leaves inventory management disabled');
+select is(biztrack.create_product((select business_id from bt_role_fixture),
+ '21000000-0000-4000-8000-000000000001','22000000-0000-4000-8000-000000000001',
+ 'Vanilla Cup','VAN-01','cup',100,40,5),
+ '22000000-0000-4000-8000-000000000001'::uuid,'products.create and inventory.receive authorize product registration without inventory.manage');
+select biztrack.record_inventory_movement((select business_id from bt_role_fixture),
+ '22000000-0000-4000-8000-000000000001','21000000-0000-4000-8000-000000000002',
+ 'adjustment',1,'Count correction','permission test');
+select is((select count(*) from biztrack.inventory_movements where business_id=(select business_id from bt_role_fixture) and product_id='22000000-0000-4000-8000-000000000001'),2::bigint,'inventory.receive and inventory.adjust authorize stock ledger writes');
+select is((select cost_price from biztrack.list_sales_products((select business_id from bt_role_fixture)) where id='22000000-0000-4000-8000-000000000001'),null::numeric,'product cost remains hidden without reports.costs.read');
+reset role;
+
 select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"11000000-0000-4000-8000-000000000001","role":"authenticated","email":"role-owner@biztrack.test"}',true);
 set local role authenticated;
@@ -68,11 +93,12 @@ select throws_ok($test$select biztrack.rename_role((select business_id from bt_r
 select throws_ok($test$select biztrack.archive_role((select business_id from bt_role_fixture),(select custom_role from bt_role_fixture))$test$,
  'P0001','Reassign employees and invitations before archiving this role','assigned custom role cannot be archived');
 select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='member.roles_changed'),1::bigint,'role assignment is written to audit history');
-select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='role.permissions_changed'),1::bigint,'role permission changes are written to audit history');
+select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='role.permissions_changed'),2::bigint,'role permission changes are written to audit history');
 select is((select count(*) from biztrack.roles where business_id=(select business_id from bt_role_fixture) and is_default),5::bigint,'workspace receives five employee role templates plus protected Owner authority');
 select is((select count(*) from biztrack.role_permissions where role_id=(select custom_role from bt_role_fixture)),1::bigint,'role permission editor replaces the role permission set');
 select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='role.created'),1::bigint,'custom role creation is audited');
 select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='member.permission_changed'),2::bigint,'individual allow and deny overrides are audited');
+select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='member.permission_override_cleared'),1::bigint,'clearing an employee override is audited');
 select biztrack.assign_member_roles(
  (select business_id from bt_role_fixture),
  (select membership_id from bt_role_fixture),
