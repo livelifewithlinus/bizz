@@ -360,7 +360,7 @@ begin
  insert into biztrack.module_settings(business_id,module_key,enabled) values(v_id,'inventory',false);
  insert into biztrack.roles(business_id,name) values(v_id,'Employee') returning id into v_role;
  insert into biztrack.role_permissions(role_id,permission_id) select v_role,id from biztrack.permissions
- where permission_key in ('sales.create','sales.read_own','expenses.create','expenses.read_own','payments.create','forms.submit');
+ where permission_key in ('sales.create','sales.read_own','expenses.create','expenses.read_own','payments.create','forms.submit','entries.create','entries.read_own');
  insert into biztrack.audit_logs(business_id,actor_id,action,entity_type,entity_id)
  values(v_id,v_user,'business.created','business',v_id);
  return v_id;
@@ -409,7 +409,7 @@ create policy categories_write on biztrack.expense_categories for all to authent
 create policy sales_read on biztrack.sales for select to authenticated using(biztrack_private.is_owner(business_id) or (created_by=(select auth.uid()) and biztrack_private.can(business_id,'sales.read_own')) or biztrack_private.can(business_id,'sales.read_all'));
 create policy sales_insert on biztrack.sales for insert to authenticated with check(created_by=(select auth.uid()) and biztrack_private.can(business_id,'sales.create'));
 create policy sales_update on biztrack.sales for update to authenticated using(biztrack_private.is_owner(business_id) or biztrack_private.can(business_id,'sales.correct')) with check(biztrack_private.is_owner(business_id) or biztrack_private.can(business_id,'sales.correct'));
-create policy sale_items_read on biztrack.sale_items for select to authenticated using(biztrack_private.is_owner(business_id) or exists(select 1 from biztrack.sales s where s.business_id=business_id and s.id=sale_id and (s.created_by=(select auth.uid()) or biztrack_private.can(business_id,'sales.read_all'))));
+create policy sale_items_read on biztrack.sale_items for select to authenticated using(biztrack_private.is_owner(business_id) or exists(select 1 from biztrack.sales s where s.business_id=biztrack.sale_items.business_id and s.id=biztrack.sale_items.sale_id and (s.created_by=(select auth.uid()) or biztrack_private.can(business_id,'sales.read_all'))));
 create policy sale_items_insert on biztrack.sale_items for insert to authenticated with check(biztrack_private.can(business_id,'sales.create') and exists(select 1 from biztrack.sales s where s.business_id=business_id and s.id=sale_id and s.created_by=(select auth.uid())));
 create policy payments_read on biztrack.payments for select to authenticated using(biztrack_private.is_owner(business_id) or (created_by=(select auth.uid())) or biztrack_private.can(business_id,'sales.read_all'));
 create policy payments_insert on biztrack.payments for insert to authenticated with check(created_by=(select auth.uid()) and biztrack_private.can(business_id,'payments.create'));
@@ -455,7 +455,6 @@ revoke all on function biztrack.create_business(text,text,text,text) from public
 revoke all on function biztrack.set_inventory_enabled(uuid,boolean) from public,anon;
 grant execute on function biztrack.create_business(text,text,text,text) to authenticated;
 grant execute on function biztrack.set_inventory_enabled(uuid,boolean) to authenticated;
-revoke all on function biztrack.handle_new_user() from public,anon,authenticated;
 
 -- Timestamp maintenance.
 do $$
