@@ -266,7 +266,7 @@ revoke all on function biztrack.create_product(uuid,uuid,uuid,text,text,text,num
   biztrack.list_sales_products(uuid),
   biztrack.post_product_sale(uuid,uuid,timestamptz,jsonb,text),
   biztrack.product_sales_analytics(uuid,date,date) from public,anon;
-grant execute on function biztrack.create_product(uuid,text,text,text,numeric,numeric,numeric),
+grant execute on function biztrack.create_product(uuid,uuid,uuid,text,text,text,numeric,numeric,numeric),
   biztrack.list_sales_products(uuid),
   biztrack.post_product_sale(uuid,uuid,timestamptz,jsonb,text),
   biztrack.product_sales_analytics(uuid,date,date) to authenticated;
