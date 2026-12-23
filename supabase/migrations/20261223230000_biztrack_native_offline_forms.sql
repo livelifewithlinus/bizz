@@ -2,6 +2,10 @@
 -- This migration is isolated to BizTrack schemas. Apply only after isolated DB validation.
 begin;
 
+insert into biztrack.permissions(permission_key,description) values
+ ('forms.create','Create and publish workspace forms'),('forms.read_all','Read all workspace form submissions')
+on conflict(permission_key) do nothing;
+
 create table if not exists biztrack.forms (
   id uuid primary key,
   business_id uuid not null references biztrack.businesses(id) on delete cascade,
@@ -67,6 +71,7 @@ revoke all on biztrack.forms, biztrack.form_versions, biztrack.form_submissions 
 grant select on biztrack.forms, biztrack.form_versions, biztrack.form_submissions to authenticated;
 
 create or replace function biztrack.save_form_definition(
+  p_business_id uuid,
   p_form_id uuid,
   p_title text,
   p_definition jsonb,
@@ -89,28 +94,16 @@ begin
      or jsonb_array_length(p_definition->'fields') > 100 then
     raise exception 'Invalid form definition';
   end if;
-  v_business := nullif(current_setting('request.jwt.claims', true)::jsonb->>'biztrack_business_id','')::uuid;
-  -- Workspace is supplied through the authenticated user's active memberships; form ID must be new.
+  v_business := p_business_id;
+  if v_business is null or not (biztrack_private.is_owner(v_business) or biztrack_private.can(v_business,'forms.create')) then
+    raise exception 'Not permitted to create forms in this workspace';
+  end if;
+  if exists(select 1 from biztrack.forms where id=p_form_id and business_id<>v_business) then
+    raise exception 'Form belongs to another workspace';
+  end if;
   if exists(select 1 from biztrack.forms where id=p_form_id) then
-    select business_id into v_business from biztrack.forms where id=p_form_id;
-    if not (biztrack_private.is_owner(v_business) or biztrack_private.can(v_business,'forms.create')) then
-      raise exception 'Not permitted to manage forms';
-    end if;
-    select * into v_form from biztrack.forms where id=p_form_id for update;
+    select * into v_form from biztrack.forms where id=p_form_id and business_id=v_business for update;
   else
-    select b.id into v_business
-    from biztrack.businesses b
-    where b.owner_id=(select auth.uid()) and b.status='active'
-    order by b.created_at desc limit 1;
-    if v_business is null then
-      select m.business_id into v_business
-      from biztrack.memberships m
-      where m.user_id=(select auth.uid()) and m.status='active'
-      order by m.joined_at desc limit 1;
-    end if;
-    if v_business is null or not (biztrack_private.is_owner(v_business) or biztrack_private.can(v_business,'forms.create')) then
-      raise exception 'Not permitted to create forms';
-    end if;
     insert into biztrack.forms(id,business_id,title,status,created_by)
     values(p_form_id,v_business,trim(p_title),'draft',(select auth.uid()));
     select * into v_form from biztrack.forms where id=p_form_id for update;
@@ -173,7 +166,7 @@ begin
 end;
 $$;
 
-revoke all on function biztrack.save_form_definition(uuid,text,jsonb,boolean) from public, anon;
+revoke all on function biztrack.save_form_definition(uuid,uuid,text,jsonb,boolean) from public, anon;
 revoke all on function biztrack.sync_form_submission(uuid,uuid,uuid,jsonb) from public, anon;
 grant execute on function biztrack.save_form_definition(uuid,text,jsonb,boolean) to authenticated;
 grant execute on function biztrack.sync_form_submission(uuid,uuid,uuid,jsonb) to authenticated;
