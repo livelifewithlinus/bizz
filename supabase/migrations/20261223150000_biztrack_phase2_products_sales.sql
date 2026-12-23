@@ -129,7 +129,7 @@ begin
   if not exists(select 1 from biztrack.module_settings where business_id=p_business and module_key='inventory' and enabled) then
     raise exception 'Inventory module is disabled for this business';
   end if;
-  if p_mutation_id is null or p_occurred_at is null or jsonb_typeof(p_lines)<>'array'
+  if p_mutation_id is null or p_occurred_at is null or p_lines is null or jsonb_typeof(p_lines) is distinct from 'array'
      or jsonb_array_length(p_lines)=0 or jsonb_array_length(p_lines)>100 then
     raise exception 'Invalid sale payload';
   end if;
