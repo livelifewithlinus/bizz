@@ -87,7 +87,7 @@ export async function getWorkspaceTeam(businessId) {
   const db = biztrackDb();
   const [{ data: memberships, error: membershipError }, { data: roles, error: rolesError }] = await Promise.all([
     db.from("memberships").select("id,user_id,role_id,status,joined_at").eq("business_id", businessId).order("joined_at", { ascending: true }),
-    db.from("roles").select("id,name").eq("business_id", businessId),
+    db.from("roles").select("id,name,is_archived").eq("business_id", businessId).eq("is_archived", false).order("name"),
   ]);
   if (membershipError) throw membershipError;
   if (rolesError) throw rolesError;
@@ -104,10 +104,25 @@ export async function getWorkspaceTeam(businessId) {
   const profileMap = new Map((profiles || []).map(p => [p.id, p]));
   const roleMap = new Map((roles || []).map(r => [r.id, r]));
   const permissionMap = new Map((permissions || []).map(p => [p.id, p.permission_key]));
-  const overrideMap = new Map((overrides || []).map(p => [`${p.membership_id}:${permissionMap.get(p.permission_id)}`, p.granted]));
+  const overrideMap = new Map((overrides || []).map(p => [p.membership_id + ":" + permissionMap.get(p.permission_id), p.granted]));
+  const { data: memberRoleLinks, error: memberRoleError } = membershipIds.length
+    ? await db.from("member_roles").select("membership_id,role_id").in("membership_id", membershipIds)
+    : { data: [], error: null };
+  if (memberRoleError) throw memberRoleError;
+  const memberRoleMap = new Map();
+  for (const link of memberRoleLinks || []) {
+    const current = memberRoleMap.get(link.membership_id) || [];
+    current.push(link.role_id);
+    memberRoleMap.set(link.membership_id, current);
+  }
   return {
-    members: (memberships || []).map(m => ({ ...m, profile: profileMap.get(m.user_id), role: roleMap.get(m.role_id), canReadAll: overrideMap.get(`${m.id}:entries.read_all`) === true })),
-    roles: roles || [],
+    members: (memberships || []).map(m => {
+      const assignedIds = memberRoleMap.get(m.id) || [m.role_id];
+      return { ...m, profile: profileMap.get(m.user_id), role: roleMap.get(m.role_id),
+        roleNames: assignedIds.map(id => roleMap.get(id)?.name).filter(Boolean),
+        roleIds: assignedIds, canReadAll: overrideMap.get(m.id + ":entries.read_all") === true };
+    }),
+    roles: (roles || []).sort((a,b) => (a.name === "Sales Attendant" ? -1 : b.name === "Sales Attendant" ? 1 : a.name.localeCompare(b.name))),
   };
 }
 
