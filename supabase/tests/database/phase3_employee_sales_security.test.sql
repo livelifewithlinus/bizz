@@ -1,6 +1,6 @@
 -- Phase 3: employee-side product/sales authorization and tenant isolation.
 begin;
-select plan(25);
+select plan(27);
 
 select ok((select relrowsecurity from pg_class where oid='biztrack.products'::regclass),
   'product catalogue enforces RLS');
@@ -237,10 +237,16 @@ reset role;
 select set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-000000000001","role":"authenticated","email":"phase3-owner@biztrack.test"}',true);
 set local role authenticated;
-update phase3_employee_fixture set owner_sales=(select count(*) from biztrack.sales where business_id=phase3_employee_fixture.business_id);
+update phase3_employee_fixture set owner_sales=(select count(*) from biztrack.sales where business_id=phase3_employee_fixture.business_id), sales_history=biztrack.list_product_sales(business_id,50);
 reset role;
 select is((select owner_sales from phase3_employee_fixture),2::bigint,
   'owner can see employee sale in workspace');
+select is((select jsonb_array_length(sales_history) from phase3_employee_fixture),2,
+  'owner sales history includes every workspace sale');
+select ok((select sales_history->0->>'gross_profit' is not null
+  and sales_history->0->'lines'->0->>'unit_cost' is not null
+  from phase3_employee_fixture),
+  'owner sales history can access verified profit and cost details');
 
 select set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000003',true);
 select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-000000000003","role":"authenticated","email":"phase3-outsider@biztrack.test"}',true);
