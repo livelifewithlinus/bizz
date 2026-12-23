@@ -145,6 +145,12 @@ cross join (values
 ) as seed(role_name)
 on conflict (business_id, (lower(name))) where (not is_system) do nothing;
 
+-- Protect the five standard employee templates in workspaces created before Phase 3.
+update biztrack.roles
+set is_default=true
+where not is_system and not is_archived
+  and name in ('Sales Attendant','Manager','Supervisor','Inventory Manager','Accountant');
+
 -- Standard role defaults are starting points; the Owner can customize them.
 with role_defaults(role_name, permission_key) as (
   values
