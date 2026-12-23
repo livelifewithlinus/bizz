@@ -394,7 +394,7 @@ revoke all on biztrack.sync_receipts from anon,authenticated;
 revoke all on biztrack.audit_logs from anon,authenticated;
 revoke all on biztrack.member_permissions,biztrack.invitations,biztrack.memberships,biztrack.roles,biztrack.role_permissions from anon,authenticated;
 -- Role catalogue is readable only through the tenant-scoped roles_read RLS policy.
-grant select on biztrack.roles,biztrack.memberships to authenticated;
+grant select on biztrack.roles,biztrack.memberships,biztrack.member_permissions to authenticated;
 grant select on biztrack.sync_receipts to authenticated;
 
 create policy profiles_select_self on biztrack.profiles for select to authenticated using(id=(select auth.uid()));
@@ -408,6 +408,8 @@ create policy permissions_read on biztrack.permissions for select to authenticat
 create policy roles_read on biztrack.roles for select to authenticated using(is_system or biztrack_private.is_owner(business_id) or biztrack_private.active_member(business_id));
 create policy role_permissions_read on biztrack.role_permissions for select to authenticated using(exists(select 1 from biztrack.roles r where r.id=role_id and (r.is_system or biztrack_private.is_owner(r.business_id) or biztrack_private.active_member(r.business_id))));
 create policy memberships_read on biztrack.memberships for select to authenticated using(biztrack_private.is_owner(business_id) or user_id=(select auth.uid()));
+create policy member_permissions_read_owner on biztrack.member_permissions for select to authenticated using(
+ exists(select 1 from biztrack.memberships m where m.id=membership_id and biztrack_private.is_owner(m.business_id)));
 create policy customers_read on biztrack.customers for select to authenticated using(biztrack_private.is_owner(business_id) or (biztrack_private.active_member(business_id) and biztrack_private.can(business_id,'sales.read_all')) or (created_by=(select auth.uid()) and biztrack_private.can(business_id,'sales.read_own')));
 create policy customers_write on biztrack.customers for all to authenticated using(biztrack_private.is_owner(business_id) or biztrack_private.can(business_id,'sales.create')) with check(biztrack_private.is_owner(business_id) or (biztrack_private.can(business_id,'sales.create') and created_by=(select auth.uid())));
 create policy categories_read on biztrack.expense_categories for select to authenticated using(biztrack_private.is_owner(business_id) or biztrack_private.active_member(business_id));
