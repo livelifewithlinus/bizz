@@ -6,7 +6,8 @@
 Create React/TypeScript/Vite project, lockfile, lint/typecheck/test scripts, CI and environment configuration.
 **Exit:** reproducible clean build and CI.
 
-## Phase 1 — Database and tenant security
+## Phase 1 — Database and tenant security — PARTIALLY IMPLEMENTED
+A first migration and smoke-test scaffold are committed. Do not mark complete until migration validation, missing privileged workflows, and positive/negative RLS tests pass against an isolated BizTrack database.
 Create ordered SQL migrations; implement profiles, businesses, memberships, invitations, roles, permissions, financial, forms, inventory and audit schemas; add tenant-safe constraints/indexes; enable RLS and explicit grants; test owner, employee, unrelated and suspended identities.
 **Exit:** cross-tenant and privilege-escalation tests pass.
 
