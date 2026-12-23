@@ -17,7 +17,7 @@ insert into biztrack.permissions(permission_key, description) values
  ('inventory.adjust','Adjust stock balances'),
  ('reports.revenue.read','View revenue totals'),
  ('reports.costs.read','View cost information'),
- ('reports.profit.read','View gross profit'),
+ ('reports.profit.read','View gross profit')
 on conflict(permission_key) do nothing;
 
 create table biztrack.member_roles (
