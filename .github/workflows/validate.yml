@@ -21,6 +21,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: npx --yes supabase@2.194.4 start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor
-      - run: npx --yes supabase@2.194.4 db reset --local
-      - run: npx --yes supabase@2.194.4 test db
+      - run: npx --yes supabase@3.7.0 start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor
+      - run: npx --yes supabase@3.7.0 db reset --local
+      - run: npx --yes supabase@3.7.0 test db
