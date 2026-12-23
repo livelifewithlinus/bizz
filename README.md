@@ -26,6 +26,7 @@ The existing MVP provides a responsive dashboard, quick entry, search/filter, CS
 - [Technical architecture](docs/ARCHITECTURE.md)
 - [Database specification](docs/DATABASE.md)
 - [Offline synchronization](docs/OFFLINE-SYNC.md)
+- [Secure Supabase integration and release gates](docs/SECURE-SUPABASE-INTEGRATION.md)
 - [Implementation roadmap](docs/ROADMAP.md)
 
 ## Proposed production stack
