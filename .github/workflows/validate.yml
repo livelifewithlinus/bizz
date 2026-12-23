@@ -2,7 +2,7 @@ name: BizTrack validation
 
 on:
   push:
-    branches: [main, feat/biztrack-secure-supabase-sync]
+    branches: [main, feat/biztrack-secure-supabase-sync, feat/biztrack-phase2-verified-sales-v2]
   pull_request:
     branches: [main]
 
