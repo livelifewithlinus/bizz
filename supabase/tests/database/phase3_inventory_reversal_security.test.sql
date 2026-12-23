@@ -1,5 +1,5 @@
 begin;
-select plan(16);
+select plan(19);
 
 select has_function('biztrack','record_inventory_movement',
  array['uuid','uuid','uuid','text','numeric','text','text'],
@@ -32,7 +32,7 @@ values ('95000000-0000-4000-8000-000000000001','authenticated','authenticated',
  'phase3-inventory-owner@biztrack.test','',now(),'{}','{}',now(),now());
 
 create temp table phase3_inventory_fixture(
- business_id uuid, product_id uuid, sale_id uuid, reversal jsonb, replay jsonb, movement jsonb, analytics jsonb
+ business_id uuid, product_id uuid, sale_id uuid, reversal jsonb, replay jsonb, movement jsonb, movement_replay jsonb, pre_analytics jsonb, analytics jsonb
 );
 grant select,insert,update on pg_temp.phase3_inventory_fixture to authenticated;
 
@@ -52,6 +52,18 @@ update phase3_inventory_fixture set movement=biztrack.record_inventory_movement(
  business_id,product_id,'98000000-0000-4000-8000-000000000001',
  'received',5,'Supplier delivery','Phase 3 receipt test'
 );
+update phase3_inventory_fixture set movement_replay=biztrack.record_inventory_movement(
+ business_id,product_id,'98000000-0000-4000-8000-000000000001',
+ 'received',5,'Supplier delivery','Phase 3 receipt test'
+);
+select throws_ok($test$select biztrack.record_inventory_movement(
+ (select business_id from phase3_inventory_fixture),
+ (select product_id from phase3_inventory_fixture),
+ '98000000-0000-4000-8000-000000000009',
+ 'adjustment',-100,'Invalid adjustment','Must not create negative stock'
+)$test$,
+ 'P0001','Inventory movement would create negative stock',
+ 'inventory adjustment cannot create negative stock');
 select throws_ok($test$insert into biztrack.inventory_movements(
  business_id,product_id,created_by,movement_type,quantity,client_record_id
 ) values (
@@ -65,6 +77,9 @@ update phase3_inventory_fixture set sale_id=(biztrack.post_product_sale(
  jsonb_build_array(jsonb_build_object('product_id',product_id,'quantity',3)),
  'Sale to reverse'
 )->>'sale_id')::uuid;
+update phase3_inventory_fixture set pre_analytics=biztrack.product_sales_analytics(
+ business_id,'2026-12-23'::date,'2026-12-23'::date
+);
 update phase3_inventory_fixture set reversal=biztrack.reverse_product_sale(
  business_id,sale_id,'98000000-0000-4000-8000-000000000004',
  'Customer cancellation'
@@ -76,6 +91,13 @@ update phase3_inventory_fixture set replay=biztrack.reverse_product_sale(
 update phase3_inventory_fixture set analytics=biztrack.product_sales_analytics(
  business_id,'2026-12-23'::date,'2026-12-23'::date
 );
+select is((select movement->>'movement_id' from phase3_inventory_fixture),
+ (select movement_replay->>'movement_id' from phase3_inventory_fixture),
+ 'inventory movement retry returns the original movement without duplication');
+select is((select (pre_analytics->>'revenue')::numeric from phase3_inventory_fixture),300::numeric,
+ 'analytics includes verified product revenue before reversal');
+select is((select (pre_analytics->>'gross_profit')::numeric from phase3_inventory_fixture),120::numeric,
+ 'analytics derives gross profit from immutable sale-line cost snapshots');
 select is((select stock_on_hand from biztrack.list_sales_products(
  (select business_id from phase3_inventory_fixture))
  where id=(select product_id from phase3_inventory_fixture)),15::numeric,
