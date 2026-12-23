@@ -565,7 +565,7 @@ begin
 end $$;
 
 create or replace function biztrack.set_member_status(p_business uuid,p_membership uuid,p_status text)
-returns void language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $
+returns void language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $$
 declare v_user uuid;
 begin
  if not biztrack_private.is_owner(p_business) then raise exception 'Owner permission required'; end if;
@@ -575,7 +575,7 @@ begin
  update biztrack.memberships set status=p_status,updated_at=now() where id=p_membership;
  insert into biztrack.audit_logs(business_id,actor_id,action,entity_type,entity_id,metadata)
  values(p_business,auth.uid(),'member.status_changed','membership',p_membership,jsonb_build_object('status',p_status,'member_user_id',v_user));
-end $;
+end $$;
 
 create or replace function biztrack.reverse_entry(p_business uuid,p_entry uuid,p_reason text,p_client_record_id uuid)
 returns uuid language plpgsql security definer set search_path=pg_catalog,biztrack,auth as $$
