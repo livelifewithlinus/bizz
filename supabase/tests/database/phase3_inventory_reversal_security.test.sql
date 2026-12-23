@@ -1,5 +1,5 @@
 begin;
-select plan(20);
+select plan(22);
 
 select has_function('biztrack','record_inventory_movement',
  array['uuid','uuid','uuid','text','numeric','text','text'],
@@ -11,6 +11,14 @@ select ok(not has_table_privilege('authenticated','biztrack.inventory_movements'
  'authenticated clients cannot insert inventory ledger rows directly');
 select ok(not has_table_privilege('authenticated','biztrack.inventory_movements','UPDATE'),
  'authenticated clients cannot update inventory ledger rows directly');
+select ok(not has_table_privilege('authenticated','biztrack.sales','INSERT')
+ and not has_table_privilege('authenticated','biztrack.sales','UPDATE')
+ and not has_table_privilege('authenticated','biztrack.sales','DELETE'),
+ 'product sales cannot be inserted, edited or deleted directly by clients');
+select ok(not has_table_privilege('authenticated','biztrack.sale_items','INSERT')
+ and not has_table_privilege('authenticated','biztrack.sale_items','UPDATE')
+ and not has_table_privilege('authenticated','biztrack.sale_items','DELETE'),
+ 'product sale lines cannot be inserted, edited or deleted directly by clients');
 select ok(not has_function_privilege('anon',
  'biztrack.record_inventory_movement(uuid,uuid,uuid,text,numeric,text,text)','EXECUTE'),
  'anonymous users cannot record inventory movements');
