@@ -277,7 +277,7 @@ create table biztrack.audit_logs (
 create index audit_logs_business_date_idx on biztrack.audit_logs(business_id,created_at desc);
 create table biztrack.sync_receipts (
  business_id uuid not null references biztrack.businesses(id) on delete cascade, mutation_id uuid not null,
- actor_id uuid not null references biztrack.profiles(id), result jsonb not null,
+ actor_id uuid not null references biztrack.profiles(id), request_payload jsonb not null, result jsonb not null,
  processed_at timestamptz not null default now(), primary key(business_id,mutation_id)
 );
 create table biztrack.record_revisions (
@@ -586,7 +586,10 @@ begin
  if not (biztrack_private.is_owner(v_business) or biztrack_private.can(v_business,'entries.create')) then raise exception 'Create permission denied'; end if;
  perform pg_advisory_xact_lock(hashtextextended(v_business::text || ':' || p_mutation_id::text,0));
  select * into v_receipt from biztrack.sync_receipts where business_id=v_business and mutation_id=p_mutation_id and actor_id=auth.uid();
- if found then return v_receipt.result; end if;
+ if found then
+  if v_receipt.request_payload is distinct from p_payload then raise exception 'Mutation ID reused with different payload'; end if;
+  return v_receipt.result;
+ end if;
  if v_type not in ('sale','expense','activity') or length(trim(coalesce(p_payload->>'title',''))) not between 1 and 200 then raise exception 'Invalid entry'; end if;
  if v_type='activity' then v_amount:=null; else v_amount:=(p_payload->>'amount')::numeric; if v_amount is null or v_amount<=0 then raise exception 'Invalid amount'; end if; end if;
  insert into biztrack.entries(id,business_id,created_by,client_record_id,entry_type,title,category,amount,currency_code,note,occurred_at)
@@ -596,7 +599,7 @@ begin
  select * into v_entry from biztrack.entries where business_id=v_business and client_record_id=v_id;
  if v_entry.created_by<>auth.uid() or v_entry.entry_type<>v_type or v_entry.title<>trim(p_payload->>'title') or v_entry.amount is distinct from v_amount then raise exception 'Record ID collision'; end if;
  v_result:=to_jsonb(v_entry);
- insert into biztrack.sync_receipts(business_id,mutation_id,actor_id,entity_id,result) values(v_business,p_mutation_id,auth.uid(),v_entry.id,v_result);
+ insert into biztrack.sync_receipts(business_id,mutation_id,actor_id,entity_id,request_payload,result) values(v_business,p_mutation_id,auth.uid(),v_entry.id,p_payload,v_result);
  insert into biztrack.audit_logs(business_id,actor_id,action,entity_type,entity_id) values(v_business,auth.uid(),'entry.created','entry',v_entry.id);
  return v_result;
 end $$;
