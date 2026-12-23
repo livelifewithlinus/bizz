@@ -65,6 +65,12 @@ Establish an evidence-based starting point for Phase 3: security, reliability, i
 
 ### 4. Financial and inventory integrity
 
+**Additional concrete gaps identified in the current migrations**
+- Phase 1 grants authenticated users direct `INSERT` on `biztrack.inventory_movements`; the RLS insert policy permits owners or members with `inventory.manage` to insert movement rows with caller-selected movement types and quantities. This bypasses a single validated inventory-movement command boundary and needs tightening.
+- Phase 2 implements product-sale posting but does not add a dedicated product-sale reversal RPC. The Phase 1 `reverse_entry` function reverses legacy quick entries, not product sales. A product sale can be marked voided only through an authorised path that is not currently implemented in Phase 2, and stock restoration must be atomic and auditable.
+- Phase 2 analytics excludes sales with status `voided`, but there is no product-sale reversal workflow yet to drive that status and restore inventory consistently.
+- The Phase 2 contract test verifies a single-product sale and a simple oversell rejection, but does not exercise multi-product rollback or truly concurrent sessions.
+
 **Observed**
 - Phase 2 stores a unit cost snapshot on sale items.
 - Product sale posting is implemented as a database RPC and tests server-derived revenue/profit, stock deduction, replay and oversell rejection.
