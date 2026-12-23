@@ -247,7 +247,6 @@ begin
     or biztrack_private.can(p_business,'reports.read')
     or biztrack_private.can(p_business,'reports.revenue.read');
   v_show_profit:=biztrack_private.is_owner(p_business)
-    or biztrack_private.can(p_business,'inventory.manage')
     or biztrack_private.can(p_business,'reports.profit.read');
   with line_data as (
     select (s.occurred_at at time zone v_timezone)::date as sale_date,
@@ -305,7 +304,6 @@ begin
   v_all:=biztrack_private.is_owner(p_business) or biztrack_private.can(p_business,'sales.read_all')
     or biztrack_private.can(p_business,'reports.read');
   v_show_profit:=biztrack_private.is_owner(p_business)
-    or biztrack_private.can(p_business,'inventory.manage')
     or biztrack_private.can(p_business,'reports.profit.read');
 
   v_show_costs:=biztrack_private.is_owner(p_business)
