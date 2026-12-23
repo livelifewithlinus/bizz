@@ -121,6 +121,7 @@ as $$
           )
           or exists (
             select 1 from biztrack.role_permissions rp
+            join biztrack.roles legacy_role on legacy_role.id = rp.role_id and not legacy_role.is_archived
             where rp.role_id = m.role_id and rp.permission_id = p.id
           )
         )
