@@ -1,6 +1,6 @@
 -- Phase 3: employee-side product/sales authorization and tenant isolation.
 begin;
-select plan(20);
+select plan(22);
 
 select ok((select relrowsecurity from pg_class where oid='biztrack.products'::regclass),
   'product catalogue enforces RLS');
@@ -187,6 +187,29 @@ update phase3_employee_fixture set employee_analytics=biztrack.product_sales_ana
 reset role;
 select is((select (employee_analytics->>'revenue')::numeric from phase3_employee_fixture),50::numeric,
   'analytics assigns late UTC sale to the next Nairobi business date');
+
+-- Suspension immediately blocks employee access to workspace RPCs and reports.
+select set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-000000000001","role":"authenticated","email":"phase3-owner@biztrack.test"}',true);
+set local role authenticated;
+select biztrack.set_member_status(
+ (select business_id from phase3_employee_fixture),
+ (select membership_id from phase3_employee_fixture),
+ 'suspended'
+);
+reset role;
+select set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-000000000002","role":"authenticated","email":"phase3-employee@biztrack.test"}',true);
+set local role authenticated;
+select throws_ok($test$select * from biztrack.list_sales_products(
+ (select business_id from phase3_employee_fixture))$test$,
+ 'P0001','Workspace access denied',
+ 'suspended employee cannot read workspace products');
+select throws_ok($test$select biztrack.product_sales_analytics(
+ (select business_id from phase3_employee_fixture),'2026-12-23'::date,'2026-12-24'::date)$test$,
+ 'P0001','Workspace access denied',
+ 'suspended employee cannot access workspace reports');
+reset role;
 
 select set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-000000000001","role":"authenticated","email":"phase3-owner@biztrack.test"}',true);
