@@ -1,6 +1,6 @@
 -- Phase 3: employee-side product/sales authorization and tenant isolation.
 begin;
-select plan(17);
+select plan(20);
 
 select ok((select relrowsecurity from pg_class where oid='biztrack.products'::regclass),
   'product catalogue enforces RLS');
@@ -43,6 +43,13 @@ update phase3_employee_fixture set product_id=biztrack.create_product(
  '92000000-0000-4000-8000-000000000001',
  '93000000-0000-4000-8000-000000000001',
  'Employee Test Product','P3-EMP-001','item',50,20,5
+);
+select biztrack.post_product_sale(
+ (select business_id from phase3_employee_fixture),
+ '94000000-0000-4000-8000-000000000000',
+ '2026-12-23T08:00:00Z'::timestamptz,
+ jsonb_build_array(jsonb_build_object('product_id',(select product_id from phase3_employee_fixture),'quantity',1)),
+ 'Owner report visibility sale'
 );
 select biztrack.create_invitation(
  (select business_id from phase3_employee_fixture),
@@ -117,7 +124,7 @@ reset role;
 
 select is((select product_cost from phase3_employee_fixture),null::numeric,
   'employee without inventory.manage cannot read product cost');
-select is((select product_stock from phase3_employee_fixture),5::numeric,
+select is((select product_stock from phase3_employee_fixture),4::numeric,
   'authorized employee can read the product catalogue and stock');
 select is((select (sale_result->>'revenue')::numeric from phase3_employee_fixture),100::numeric,
   'employee sale revenue is derived from the catalogue');
@@ -131,12 +138,62 @@ select is((select own_sales from phase3_employee_fixture),1::bigint,
 select is((select (employee_analytics->>'revenue')::numeric from phase3_employee_fixture),100::numeric,
   'employee analytics includes their own verified sale');
 
+-- sales.read_all expands employee reports to the whole workspace; revoking it restores own-only visibility.
+select set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-000000000001","role":"authenticated","email":"phase3-owner@biztrack.test"}',true);
+set local role authenticated;
+select biztrack.set_member_permission(
+ (select business_id from phase3_employee_fixture),
+ (select membership_id from phase3_employee_fixture),
+ 'sales.read_all',true
+);
+reset role;
+select set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-000000000002","role":"authenticated","email":"phase3-employee@biztrack.test"}',true);
+set local role authenticated;
+update phase3_employee_fixture set employee_analytics=biztrack.product_sales_analytics(
+ business_id,'2026-12-23'::date,'2026-12-23'::date
+);
+reset role;
+select is((select (employee_analytics->>'revenue')::numeric from phase3_employee_fixture),150::numeric,
+  'employee with sales.read_all can report on all workspace sales');
+
+select set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-000000000001","role":"authenticated","email":"phase3-owner@biztrack.test"}',true);
+set local role authenticated;
+select biztrack.set_member_permission(
+ (select business_id from phase3_employee_fixture),
+ (select membership_id from phase3_employee_fixture),
+ 'sales.read_all',false
+);
+reset role;
+select set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-000000000002","role":"authenticated","email":"phase3-employee@biztrack.test"}',true);
+set local role authenticated;
+update phase3_employee_fixture set employee_analytics=biztrack.product_sales_analytics(
+ business_id,'2026-12-23'::date,'2026-12-23'::date
+);
+-- Nairobi is UTC+3: this sale's UTC date is Dec 23 but its workspace date is Dec 24.
+select biztrack.post_product_sale(
+ (select business_id from phase3_employee_fixture),
+ '94000000-0000-4000-8000-000000000004',
+ '2026-12-23T22:30:00Z'::timestamptz,
+ jsonb_build_array(jsonb_build_object('product_id',(select product_id from phase3_employee_fixture),'quantity',1)),
+ 'Nairobi timezone boundary sale'
+);
+update phase3_employee_fixture set employee_analytics=biztrack.product_sales_analytics(
+ business_id,'2026-12-24'::date,'2026-12-24'::date
+);
+reset role;
+select is((select (employee_analytics->>'revenue')::numeric from phase3_employee_fixture),50::numeric,
+  'analytics assigns late UTC sale to the next Nairobi business date');
+
 select set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-000000000001","role":"authenticated","email":"phase3-owner@biztrack.test"}',true);
 set local role authenticated;
 update phase3_employee_fixture set owner_sales=(select count(*) from biztrack.sales where business_id=phase3_employee_fixture.business_id);
 reset role;
-select is((select owner_sales from phase3_employee_fixture),1::bigint,
+select is((select owner_sales from phase3_employee_fixture),2::bigint,
   'owner can see employee sale in workspace');
 
 select set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000003',true);
