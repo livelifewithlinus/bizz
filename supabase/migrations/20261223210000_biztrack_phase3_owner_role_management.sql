@@ -463,5 +463,29 @@ grant execute on function biztrack.create_role(uuid,text,text[]),
   biztrack.assign_member_roles(uuid,uuid,uuid[])
 to authenticated;
 
+
+create or replace function biztrack.clear_member_permission(
+  p_business uuid, p_membership uuid, p_permission text
+)
+returns void language plpgsql security definer
+set search_path = pg_catalog, biztrack, auth
+as $
+declare v_permission uuid;
+begin
+  if not biztrack_private.is_owner(p_business) then raise exception 'Owner permission required'; end if;
+  if not exists(select 1 from biztrack.memberships where id=p_membership and business_id=p_business and status<>'removed') then
+    raise exception 'Membership not found';
+  end if;
+  select id into v_permission from biztrack.permissions where permission_key=p_permission;
+  if v_permission is null then raise exception 'Unknown permission'; end if;
+  delete from biztrack.member_permissions where membership_id=p_membership and permission_id=v_permission;
+  insert into biztrack.audit_logs(business_id,actor_id,action,entity_type,entity_id,metadata)
+  values(p_business,auth.uid(),'member.permission_override_cleared','membership',p_membership,
+    jsonb_build_object('permission',p_permission,'override','inherit'));
+end
+$;
+revoke all on function biztrack.clear_member_permission(uuid,uuid,text) from public,anon;
+grant execute on function biztrack.clear_member_permission(uuid,uuid,text) to authenticated;
+
 -- Keep archived roles out of normal Owner role lists while preserving audit references.
 commit;
