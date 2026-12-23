@@ -11,22 +11,13 @@ alter table biztrack.roles
 insert into biztrack.permissions(permission_key, description) values
  ('sales.reverse','Reverse posted sales'),
  ('expenses.correct','Correct or void expenses'),
- ('expenses.reverse','Reverse posted expenses'),
  ('products.read','View product catalogue'),
  ('products.create','Register products'),
- ('products.update','Edit product details'),
- ('products.archive','Archive products'),
  ('inventory.receive','Receive stock'),
  ('inventory.adjust','Adjust stock balances'),
  ('reports.revenue.read','View revenue totals'),
  ('reports.costs.read','View cost information'),
  ('reports.profit.read','View gross profit'),
- ('reports.expenses.read','View workspace expense reports'),
- ('members.invite','Invite employees'),
- ('members.suspend','Suspend or reactivate employees'),
- ('roles.manage','Create and manage workspace roles'),
- ('forms.manage','Create and manage forms'),
- ('forms.read_submissions','View form submissions')
 on conflict(permission_key) do nothing;
 
 create table biztrack.member_roles (
