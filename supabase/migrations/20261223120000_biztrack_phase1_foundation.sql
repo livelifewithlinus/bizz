@@ -583,6 +583,7 @@ begin
  if auth.uid() is null then raise exception 'Authentication required'; end if;
  if not (biztrack_private.is_owner(v_business) or biztrack_private.active_member(v_business)) then raise exception 'Workspace denied'; end if;
  if not (biztrack_private.is_owner(v_business) or biztrack_private.can(v_business,'entries.create')) then raise exception 'Create permission denied'; end if;
+ perform pg_advisory_xact_lock(hashtextextended(v_business::text || ':' || p_mutation_id::text,0));
  select * into v_receipt from biztrack.sync_receipts where business_id=v_business and mutation_id=p_mutation_id and actor_id=auth.uid();
  if found then return v_receipt.result; end if;
  if v_type not in ('sale','expense','activity') or length(trim(coalesce(p_payload->>'title',''))) not between 1 and 200 then raise exception 'Invalid entry'; end if;
