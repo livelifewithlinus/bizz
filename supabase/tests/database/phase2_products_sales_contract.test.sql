@@ -1,5 +1,5 @@
 begin;
-select plan(20);
+select plan(21);
 
 select has_column('biztrack','sale_items','unit_cost_snapshot',
   'sale items keep an immutable cost snapshot');
