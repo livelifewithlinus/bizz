@@ -168,7 +168,7 @@ $$;
 
 revoke all on function biztrack.save_form_definition(uuid,uuid,text,jsonb,boolean) from public, anon;
 revoke all on function biztrack.sync_form_submission(uuid,uuid,uuid,jsonb) from public, anon;
-grant execute on function biztrack.save_form_definition(uuid,text,jsonb,boolean) to authenticated;
+grant execute on function biztrack.save_form_definition(uuid,uuid,text,jsonb,boolean) to authenticated;
 grant execute on function biztrack.sync_form_submission(uuid,uuid,uuid,jsonb) to authenticated;
 
 commit;
