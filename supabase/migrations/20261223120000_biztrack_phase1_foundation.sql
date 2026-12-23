@@ -395,6 +395,8 @@ grant select on biztrack.sync_receipts to authenticated;
 
 create policy profiles_select_self on biztrack.profiles for select to authenticated using(id=(select auth.uid()));
 create policy profiles_update_self on biztrack.profiles for update to authenticated using(id=(select auth.uid())) with check(id=(select auth.uid()));
+create policy profiles_read_workspace_members on biztrack.profiles for select to authenticated using(
+ exists(select 1 from biztrack.memberships m where m.user_id=biztrack.profiles.id and biztrack_private.is_owner(m.business_id)));
 create policy businesses_select on biztrack.businesses for select to authenticated using(owner_id=(select auth.uid()) or biztrack_private.active_member(id));
 create policy businesses_insert_owner on biztrack.businesses for insert to authenticated with check(owner_id=(select auth.uid()));
 create policy businesses_update_owner on biztrack.businesses for update to authenticated using(biztrack_private.is_owner(id)) with check(biztrack_private.is_owner(id));
@@ -564,6 +566,8 @@ returns uuid language plpgsql security definer set search_path=pg_catalog,biztra
 declare v_entry biztrack.entries%rowtype; v_id uuid;
 begin
  if not (biztrack_private.is_owner(p_business) or biztrack_private.can(p_business,'entries.correct')) then raise exception 'Correction permission required'; end if;
+ select id into v_id from biztrack.financial_reversals where business_id=p_business and client_record_id=p_client_record_id;
+ if found then return v_id; end if;
  select * into v_entry from biztrack.entries where business_id=p_business and id=p_entry for update;
  if not found or v_entry.entry_type='activity' or v_entry.status<>'posted' then raise exception 'Posted financial entry not found'; end if;
  insert into biztrack.financial_reversals(business_id,original_entry_id,created_by,amount,reason,client_record_id)
