@@ -1,6 +1,6 @@
 -- Phase 3: employee-side product/sales authorization and tenant isolation.
 begin;
-select plan(20);
+select plan(17);
 
 select ok((select relrowsecurity from pg_class where oid='biztrack.products'::regclass),
   'product catalogue enforces RLS');
