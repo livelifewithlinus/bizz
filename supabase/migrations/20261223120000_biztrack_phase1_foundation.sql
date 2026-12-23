@@ -279,7 +279,8 @@ create table biztrack.audit_logs (
 create index audit_logs_business_date_idx on biztrack.audit_logs(business_id,created_at desc);
 create table biztrack.sync_receipts (
  business_id uuid not null references biztrack.businesses(id) on delete cascade, mutation_id uuid not null,
- actor_id uuid not null references biztrack.profiles(id), request_payload jsonb not null, result jsonb not null,
+ actor_id uuid not null references biztrack.profiles(id), entity_id uuid not null,
+ request_payload jsonb not null, result jsonb not null,
  processed_at timestamptz not null default now(), primary key(business_id,mutation_id)
 );
 create table biztrack.record_revisions (
@@ -583,7 +584,12 @@ declare v_entry biztrack.entries%rowtype; v_id uuid;
 begin
  if not (biztrack_private.is_owner(p_business) or biztrack_private.can(p_business,'entries.correct')) then raise exception 'Correction permission required'; end if;
  select id into v_id from biztrack.financial_reversals where business_id=p_business and client_record_id=p_client_record_id;
- if found then return v_id; end if;
+ if found then
+  if not exists(select 1 from biztrack.financial_reversals where id=v_id and original_entry_id=p_entry and reason=trim(p_reason) and created_by=auth.uid()) then
+   raise exception 'Reversal mutation ID reused with different payload';
+  end if;
+  return v_id;
+ end if;
  select * into v_entry from biztrack.entries where business_id=p_business and id=p_entry for update;
  if not found or v_entry.entry_type='activity' or v_entry.status<>'posted' then raise exception 'Posted financial entry not found'; end if;
  insert into biztrack.financial_reversals(business_id,original_entry_id,created_by,amount,reason,client_record_id)
