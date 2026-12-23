@@ -393,7 +393,7 @@ revoke all on biztrack.sync_receipts from anon,authenticated;
 revoke all on biztrack.audit_logs from anon,authenticated;
 revoke all on biztrack.member_permissions,biztrack.invitations,biztrack.memberships,biztrack.roles,biztrack.role_permissions from anon,authenticated;
 -- Role catalogue is readable only through the tenant-scoped roles_read RLS policy.
-grant select on biztrack.roles to authenticated;
+grant select on biztrack.roles,biztrack.memberships to authenticated;
 grant select on biztrack.sync_receipts to authenticated;
 
 create policy profiles_select_self on biztrack.profiles for select to authenticated using(id=(select auth.uid()));
