@@ -6,6 +6,10 @@ BizTrack owns the `biztrack` schema and uses `biztrack_private` for non-API auth
 
 The project-level Supabase Auth pool is shared. A Supabase user identity can therefore sign in to both applications. Tenant data and application permissions remain separate.
 
+## Shared-project migration history
+
+The connected database already contains two rental-application migrations that are not part of this repository. Matching, explicitly documented no-op history placeholders exist in the local migration directory so local BizTrack resets can start cleanly without copying or replaying the rental application's DDL. The already-applied BizTrack schema-boundary migration is also represented. Do not replace those placeholders with guessed rental SQL.
+
 ## Before applying to the connected project
 
 1. Confirm the project is the intended shared project and take a verified database backup.
