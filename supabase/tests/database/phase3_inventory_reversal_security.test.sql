@@ -1,5 +1,5 @@
 begin;
-select plan(19);
+select plan(20);
 
 select has_function('biztrack','record_inventory_movement',
  array['uuid','uuid','uuid','text','numeric','text','text'],
