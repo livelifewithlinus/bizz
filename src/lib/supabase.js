@@ -52,3 +52,73 @@ export async function signUp(email, password, fullName) {
   if (error) throw error;
   return data;
 }
+
+
+async function sha256Hex(value) {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function createEmployeeInvitation(businessId, email, roleId) {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const token = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  const tokenHash = await sha256Hex(token);
+  const { data, error } = await biztrackDb().rpc("create_invitation", {
+    p_business: businessId,
+    p_email: email.trim().toLowerCase(),
+    p_role: roleId,
+    p_token_hash: tokenHash,
+    p_ttl: "7 days",
+  });
+  if (error) throw error;
+  return { id: data, inviteUrl: `${window.location.origin}/?invite=${token}` };
+}
+
+export async function acceptEmployeeInvitation(token) {
+  if (!token || !/^[a-f0-9]{64}$/i.test(token)) throw new Error("Invalid invitation link.");
+  const tokenHash = await sha256Hex(token.toLowerCase());
+  const { data, error } = await biztrackDb().rpc("accept_invitation", { p_token_hash: tokenHash });
+  if (error) throw error;
+  return data;
+}
+
+export async function getWorkspaceTeam(businessId) {
+  const db = biztrackDb();
+  const [{ data: memberships, error: membershipError }, { data: roles, error: rolesError }] = await Promise.all([
+    db.from("memberships").select("id,user_id,role_id,status,joined_at").eq("business_id", businessId).order("joined_at", { ascending: true }),
+    db.from("roles").select("id,name").eq("business_id", businessId),
+  ]);
+  if (membershipError) throw membershipError;
+  if (rolesError) throw rolesError;
+  const ids = (memberships || []).map(m => m.user_id);
+  const { data: profiles, error: profilesError } = ids.length
+    ? await db.from("profiles").select("id,full_name").in("id", ids)
+    : { data: [], error: null };
+  if (profilesError) throw profilesError;
+  const profileMap = new Map((profiles || []).map(p => [p.id, p]));
+  const roleMap = new Map((roles || []).map(r => [r.id, r]));
+  return {
+    members: (memberships || []).map(m => ({ ...m, profile: profileMap.get(m.user_id), role: roleMap.get(m.role_id) })),
+    roles: roles || [],
+  };
+}
+
+export async function setEmployeeStatus(businessId, membershipId, status) {
+  const { error } = await biztrackDb().rpc("set_member_status", {
+    p_business: businessId,
+    p_membership: membershipId,
+    p_status: status,
+  });
+  if (error) throw error;
+}
+
+export async function setEmployeePermission(businessId, membershipId, permission, granted) {
+  const { error } = await biztrackDb().rpc("set_member_permission", {
+    p_business: businessId,
+    p_membership: membershipId,
+    p_permission: permission,
+    p_granted: granted,
+  });
+  if (error) throw error;
+}
