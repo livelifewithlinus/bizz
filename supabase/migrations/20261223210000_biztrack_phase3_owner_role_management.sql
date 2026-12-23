@@ -464,7 +464,7 @@ create or replace function biztrack.clear_member_permission(
 )
 returns void language plpgsql security definer
 set search_path = pg_catalog, biztrack, auth
-as $
+as $function$
 declare v_permission uuid;
 begin
   if not biztrack_private.is_owner(p_business) then raise exception 'Owner permission required'; end if;
@@ -478,7 +478,7 @@ begin
   values(p_business,auth.uid(),'member.permission_override_cleared','membership',p_membership,
     jsonb_build_object('permission',p_permission,'override','inherit'));
 end
-$;
+$function$;
 revoke all on function biztrack.clear_member_permission(uuid,uuid,text) from public,anon;
 grant execute on function biztrack.clear_member_permission(uuid,uuid,text) to authenticated;
 
