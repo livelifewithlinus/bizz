@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, BriefcaseBusiness, CalendarDays, Check, ChevronDown, CircleHelp, Download, FilePlus2, Filter, LayoutDashboard, Menu, MoreHorizontal, Plus, Search, Settings, ShieldCheck, ShoppingBag, Sparkles, TrendingUp, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import "./styles.css";
+import ProductSales from "./ProductSales.jsx";
 import { supabase, supabaseConfigured, biztrackDb, createWorkspace, getMyWorkspaces, signIn, signUp } from "./lib/supabase.js";
 import { queueEntry, getQueuedEntries, syncQueuedEntries } from "./lib/offlineQueue.js";
 import { createEmployeeInvitation, acceptEmployeeInvitation, getWorkspaceTeam, setEmployeeStatus, setEmployeePermission } from "./lib/supabase.js";
@@ -122,7 +123,7 @@ function App(){
   const fmt=n=>new Intl.NumberFormat("en-KE",{style:"currency",currency,maximumFractionDigits:0}).format(Number(n)||0);
   async function save(e){e.preventDefault();if(!form.title.trim()||(form.type!=="activity"&&(!form.amount||Number(form.amount)<=0)))return;const entry={...form,id:crypto.randomUUID(),amount:Number(form.amount)||null,date:new Date(form.date+"T12:00:00").toISOString(),createdBy:"You"};if(supabaseConfigured&&user&&activeWorkspaceId){try{const queued=await queueEntry(form,activeWorkspaceId);setEntries(prev=>[{...entry,id:queued.recordId,date:queued.payload.occurred_at},...prev]);if(navigator.onLine)await syncQueuedEntries(supabase,activeWorkspaceId)}catch(error){setAuthError(error.message||"Entry could not be queued");return}}else setEntries(prev=>[entry,...prev]);setForm({type:"sale",title:"",category:"Sales",amount:"",note:"",date:new Date().toISOString().slice(0,10)});setModal(false)}
   function exportCSV(){const rows=[["Date","Type","Title","Category","Amount","Note"],...visible.map(x=>[dateLabel(x.date),x.type,x.title,x.category,x.amount,x.note])];const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="biztrack-entries.csv";a.click();URL.revokeObjectURL(a.href)}
-  const nav=[["Overview",LayoutDashboard],["Entries",Activity],["Reports",BarChart3],["Inventory",ShoppingBag],["Settings",Settings]];
+  const nav=[["Overview",LayoutDashboard],["Entries",Activity],["Products & Sales",ShoppingBag],["Reports",BarChart3],["Inventory",ShoppingBag],["Settings",Settings]];
   const activeWorkspace=workspaces.find(w=>w.id===activeWorkspaceId);
   const isOwner=!supabaseConfigured||activeWorkspace?.owner_id===user?.id;
   useEffect(()=>{
@@ -161,6 +162,7 @@ function App(){
     </aside>
     <main className="main"><header className="topbar"><div className="crumb"><span>Workspace</span><span className="slash">/</span><b>{tab}</b></div><div className="top-actions"><div className={online?"connection":"connection offline"}>{online?<Wifi size={14}/>:<WifiOff size={14}/>}<span>{online?"Online":"Offline mode"}</span></div><button className="icon-btn" aria-label="Notifications"><Bell size={18}/></button><div className="avatar small-avatar">Y</div></div></header>
       <div className="content">
+      {tab==="Products & Sales"&&<ProductSales/>}
       {tab==="Overview"&&<><div className="welcome"><div><div className="eyebrow"><Sparkles size={13}/> YOUR BUSINESS AT A GLANCE</div><h1>Good business starts<br className="desktop-break"/> with a clear picture.</h1><p>Here’s what’s happening in {business.toLowerCase()}.</p></div><button className="primary" onClick={()=>setModal(true)}><Plus size={17}/> Quick entry</button></div>
       <div className="stats"><Stat title="Total sales" value={fmt(totalSales)} note="All recorded sales" icon={ArrowUpRight} tone="green"/><Stat title="Total expenses" value={fmt(totalExpenses)} note="All recorded expenses" icon={ArrowDownLeft} tone="orange"/><Stat title="Net position" value={fmt(net)} note="Sales minus expenses" icon={Wallet} tone="dark"/><Stat title="Total entries" value={entries.length} note="Business activities logged" icon={Activity} tone="purple"/></div>
       <div className="section-head"><div><h2>Recent activity</h2><p>Your latest business entries in one place.</p></div><button className="text-btn" onClick={()=>setTab("Entries")}>View all entries <span>→</span></button></div>
