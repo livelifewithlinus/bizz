@@ -1,6 +1,6 @@
 -- Phase 3: employee-side product/sales authorization and tenant isolation.
 begin;
-select plan(22);
+select plan(24);
 
 select ok((select relrowsecurity from pg_class where oid='biztrack.products'::regclass),
   'product catalogue enforces RLS');
@@ -25,7 +25,7 @@ values
  ('91000000-0000-4000-8000-000000000003','authenticated','authenticated','phase3-outsider@biztrack.test','',now(),'{}','{}',now(),now());
 
 create temp table phase3_employee_fixture(
- business_id uuid, product_id uuid, membership_id uuid, sale_result jsonb,
+ business_id uuid, product_id uuid, membership_id uuid, owner_sale_id uuid, sale_result jsonb,
  product_cost numeric, product_stock numeric, own_sales bigint, owner_sales bigint,
  employee_analytics jsonb
 );
@@ -44,13 +44,14 @@ update phase3_employee_fixture set product_id=biztrack.create_product(
  '93000000-0000-4000-8000-000000000001',
  'Employee Test Product','P3-EMP-001','item',50,20,5
 );
-select biztrack.post_product_sale(
- (select business_id from phase3_employee_fixture),
- '94000000-0000-4000-8000-000000000000',
- '2026-12-23T08:00:00Z'::timestamptz,
- jsonb_build_array(jsonb_build_object('product_id',(select product_id from phase3_employee_fixture),'quantity',1)),
- 'Owner report visibility sale'
-);
+update phase3_employee_fixture set owner_sale_id=(
+ biztrack.post_product_sale(
+  business_id,
+  '94000000-0000-4000-8000-000000000000',
+  '2026-12-23T08:00:00Z'::timestamptz,
+  jsonb_build_array(jsonb_build_object('product_id',product_id,'quantity',1)),
+  'Owner report visibility sale'
+ )->>'sale_id')::uuid;
 select biztrack.create_invitation(
  (select business_id from phase3_employee_fixture),
  'phase3-employee@biztrack.test',
@@ -90,6 +91,20 @@ select throws_ok($test$select biztrack.post_product_sale(
  'Denied employee sale')$test$,
  'P0001','Sales creation permission denied',
  'employee without sales.create cannot post a sale');
+select throws_ok($test$select biztrack.reverse_product_sale(
+ (select business_id from phase3_employee_fixture),
+ (select owner_sale_id from phase3_employee_fixture),
+ '94000000-0000-4000-8000-000000000005',
+ 'Unauthorized employee reversal')$test$,
+ 'P0001','Sales correction permission denied',
+ 'employee without sales.correct cannot reverse an owner sale');
+select throws_ok($test$select biztrack.record_inventory_movement(
+ (select business_id from phase3_employee_fixture),
+ (select product_id from phase3_employee_fixture),
+ '94000000-0000-4000-8000-000000000006',
+ 'received',1,'Unauthorized receipt',null)$test$,
+ 'P0001','Inventory management permission denied',
+ 'employee without inventory.manage cannot write inventory movements');
 reset role;
 
 -- Restore sales.create. Product cost remains hidden because employee lacks inventory.manage.
