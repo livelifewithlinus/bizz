@@ -58,6 +58,7 @@ COMMIT;
 SQL
 
 # Eight independent sessions race to sell the one remaining unit. Exactly one may commit.
+echo "Running concurrent stock test with $(pgbench --version | head -n 1)"
 pgbench -n -c 8 -j 8 -t 1 -f /tmp/biztrack-phase3-concurrency.sql "$DB_URL"
 
 SALE_COUNT="$(psql "$DB_URL" -X -qAt -v ON_ERROR_STOP=1 -c "select count(*) from biztrack.sales where business_id='$BUSINESS_ID' and description='Phase 3 concurrent stock test' and status='paid'")"

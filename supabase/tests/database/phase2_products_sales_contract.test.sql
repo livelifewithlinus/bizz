@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(21);
 
 select has_column('biztrack','sale_items','unit_cost_snapshot',
   'sale items keep an immutable cost snapshot');
@@ -35,7 +35,7 @@ values ('50000000-0000-4000-8000-000000000001','authenticated','authenticated',
  'phase2-owner@biztrack.test','',now(),'{}','{}',now(),now());
 
 create temp table phase2_fixture(
- business_id uuid, product_id uuid, sale_result jsonb, duplicate_result jsonb, stock_on_hand numeric
+ business_id uuid, product_id uuid, product_two_id uuid, sale_result jsonb, duplicate_result jsonb, stock_on_hand numeric
 );
 grant select,insert,update on pg_temp.phase2_fixture to authenticated;
 
@@ -95,6 +95,30 @@ select throws_ok($test$select biztrack.post_product_sale(
  jsonb_build_array(jsonb_build_object('product_id',(select product_id from phase2_fixture),'quantity',8)),
  'Oversell attempt')$test$,
  'P0001','Insufficient stock for Test Product','sale cannot oversell stock');
+
+-- A multi-product sale must be atomic: failure on the second line rolls back the first line.
+update phase2_fixture set product_two_id=biztrack.create_product(
+ business_id,
+ '60000000-0000-4000-8000-000000000002',
+ '70000000-0000-4000-8000-000000000002',
+ 'Atomicity Product','ATOMIC-002','item',75,30,1
+);
+select throws_ok($test$select biztrack.post_product_sale(
+ (select business_id from phase2_fixture),
+ '80000000-0000-4000-8000-000000000003',
+ '2026-12-23T12:02:00Z'::timestamptz,
+ jsonb_build_array(
+   jsonb_build_object('product_id',(select product_id from phase2_fixture),'quantity',1),
+   jsonb_build_object('product_id',(select product_two_id from phase2_fixture),'quantity',2)
+ ),
+ 'Atomic multi-product sale')$test$,
+ 'P0001','Insufficient stock for Atomicity Product',
+ 'multi-product sale fails when any line is short of stock');
+select is((select count(*) from biztrack.sales where business_id=(select business_id from phase2_fixture)),
+ 1::bigint,'failed multi-product sale creates no partial sale');
+select is((select stock_on_hand from biztrack.list_sales_products((select business_id from phase2_fixture))
+ where id=(select product_id from phase2_fixture)),
+ 7::numeric,'failed multi-product sale leaves earlier product stock unchanged');
 reset role;
 
 select * from finish();
