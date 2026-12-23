@@ -595,6 +595,7 @@ begin
  if v_entry.created_by<>auth.uid() or v_entry.entry_type<>v_type or v_entry.title<>trim(p_payload->>'title') or v_entry.amount is distinct from v_amount then raise exception 'Record ID collision'; end if;
  v_result:=to_jsonb(v_entry);
  insert into biztrack.sync_receipts(business_id,mutation_id,actor_id,entity_id,result) values(v_business,p_mutation_id,auth.uid(),v_entry.id,v_result);
+ insert into biztrack.audit_logs(business_id,actor_id,action,entity_type,entity_id) values(v_business,auth.uid(),'entry.created','entry',v_entry.id);
  return v_result;
 end $$;
 
