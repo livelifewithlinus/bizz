@@ -142,6 +142,7 @@ declare
   v_business uuid;
   v_result uuid;
   v_field jsonb;
+  v_definition jsonb;
 begin
   if p_mutation_id is null or p_form_id is null or p_form_version_id is null
      or jsonb_typeof(p_payload) <> 'object' then raise exception 'Invalid submission payload'; end if;
@@ -150,10 +151,23 @@ begin
   if v_business is null or not (biztrack_private.is_owner(v_business) or biztrack_private.can(v_business,'forms.submit')) then
     raise exception 'Form is unavailable or submission is not permitted';
   end if;
-  if not exists(select 1 from biztrack.form_versions
-    where id=p_form_version_id and form_id=p_form_id and business_id=v_business) then
-    raise exception 'Form version is invalid';
-  end if;
+  select definition into v_definition from biztrack.form_versions
+    where id=p_form_version_id and form_id=p_form_id and business_id=v_business;
+  if v_definition is null then raise exception 'Form version is invalid'; end if;
+  if exists (
+    select 1 from jsonb_object_keys(p_payload) answer_key
+    where not exists (
+      select 1 from jsonb_array_elements(v_definition->'fields') field
+      where field->>'id' = answer_key
+    )
+  ) then raise exception 'Submission contains unknown fields'; end if;
+  for v_field in select value from jsonb_array_elements(v_definition->'fields') loop
+    if coalesce((v_field->>'required')::boolean,false)
+       and (not (p_payload ? (v_field->>'id'))
+            or nullif(trim(p_payload->>(v_field->>'id')),'') is null) then
+      raise exception 'Required field is missing: %', v_field->>'label';
+    end if;
+  end loop;
   if exists(select 1 from biztrack.form_submissions where business_id=v_business and mutation_id=p_mutation_id) then
     select id into v_result from biztrack.form_submissions where business_id=v_business and mutation_id=p_mutation_id;
     return v_result;
