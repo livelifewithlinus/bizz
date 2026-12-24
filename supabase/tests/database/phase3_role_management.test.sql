@@ -21,7 +21,7 @@ update bt_role_fixture set
  sales_role=(select id from biztrack.roles where business_id=(select business_id from bt_role_fixture) and name='Sales Attendant'),
  inventory_role=(select id from biztrack.roles where business_id=(select business_id from bt_role_fixture) and name='Inventory Manager');
 update bt_role_fixture set custom_role=biztrack.create_role(business_id,'Customer Service',array['sales.create','reports.revenue.read','expenses.correct']);
-select biztrack.set_role_permissions((select business_id from bt_role_fixture),(select custom_role from bt_role_fixture),array['reports.revenue.read']);
+select biztrack.set_role_permissions((select business_id from bt_role_fixture),(select custom_role from bt_role_fixture),array['reports.revenue.read','expenses.correct']);
 update bt_role_fixture set membership_id=biztrack.create_invitation(
  business_id,'role-employee@biztrack.test',(select sales_role from bt_role_fixture),repeat('b',64),interval '7 days');
 reset role;
