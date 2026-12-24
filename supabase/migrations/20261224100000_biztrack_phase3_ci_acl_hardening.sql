@@ -6,17 +6,11 @@ begin;
 -- The earlier role-management migration revoked the table grant, which made the UI and tests fail
 -- before RLS could evaluate the row-level policy.
 grant select on biztrack.audit_logs to authenticated;
+-- The role editor reads role permission assignments through the tenant-scoped RLS policy.
+grant select on biztrack.role_permissions to authenticated;
 
--- Raw sale lines contain immutable unit-cost snapshots. Only workspace owners may read them
--- directly; employees continue to use permission-filtered analytics/history RPCs.
-grant select on biztrack.sale_items to authenticated;
-drop policy if exists sale_items_read on biztrack.sale_items;
-drop policy if exists sale_items_owner_read on biztrack.sale_items;
-create policy sale_items_owner_read
-  on biztrack.sale_items
-  for select
-  to authenticated
-  using (biztrack_private.is_owner(business_id));
+-- Raw sale lines contain immutable unit-cost snapshots. Keep direct table SELECT revoked
+-- for every client, including owners; authorized history is exposed through guarded RPCs.
 
 -- New functions created by later migrations inherit PostgreSQL's default EXECUTE grant to PUBLIC.
 -- Remove inherited anonymous/public execution across BizTrack while preserving explicit grants
