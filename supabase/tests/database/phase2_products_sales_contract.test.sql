@@ -79,8 +79,13 @@ select is((select sale_result->>'sale_id' from phase2_fixture),
  'identical sale retry returns the original sale');
 select is((select count(*) from biztrack.sales where business_id=(select business_id from phase2_fixture)),
  1::bigint,'idempotent retry creates only one sale');
-select is((select unit_cost_snapshot from biztrack.sale_items where sale_id=(select (sale_result->>'sale_id')::uuid from phase2_fixture)),
- 20::numeric,'sale line preserves the unit cost snapshot');
+select is((
+  select (line_record.value->>'unit_cost')::numeric
+  from jsonb_array_elements(biztrack.list_product_sales((select business_id from phase2_fixture),50)) as sale_record(value)
+  cross join lateral jsonb_array_elements(sale_record.value->'lines') as line_record(value)
+  where sale_record.value->>'sale_id'=(select sale_result->>'sale_id' from phase2_fixture)
+  limit 1
+),20::numeric,'owner-authorized sales history preserves the unit cost snapshot');
 select throws_ok($test$select biztrack.post_product_sale(
  (select business_id from phase2_fixture),
  '80000000-0000-4000-8000-000000000001',
