@@ -10,6 +10,7 @@ grant select on biztrack.audit_logs to authenticated;
 -- Raw sale lines contain immutable unit-cost snapshots. Only workspace owners may read them
 -- directly; employees continue to use permission-filtered analytics/history RPCs.
 grant select on biztrack.sale_items to authenticated;
+drop policy if exists sale_items_read on biztrack.sale_items;
 drop policy if exists sale_items_owner_read on biztrack.sale_items;
 create policy sale_items_owner_read
   on biztrack.sale_items
