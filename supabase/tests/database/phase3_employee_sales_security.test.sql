@@ -55,7 +55,7 @@ update phase3_employee_fixture set owner_sale_id=(
 select biztrack.create_invitation(
  (select business_id from phase3_employee_fixture),
  'phase3-employee@biztrack.test',
- (select id from biztrack.roles where business_id=(select business_id from phase3_employee_fixture) and name='Employee'),
+ (select id from biztrack.roles where business_id=(select business_id from phase3_employee_fixture) and name='Sales Attendant'),
  repeat('b',64),interval '7 days'
 );
 reset role;
