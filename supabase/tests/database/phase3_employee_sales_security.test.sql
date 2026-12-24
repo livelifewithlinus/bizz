@@ -103,8 +103,8 @@ select throws_ok($test$select biztrack.record_inventory_movement(
  (select product_id from phase3_employee_fixture),
  '94000000-0000-4000-8000-000000000006',
  'received',1,'Unauthorized receipt',null)$test$,
- 'P0001','Inventory management permission denied',
- 'employee without inventory.manage cannot write inventory movements');
+ 'P0001','Stock receiving permission denied',
+ 'employee without inventory.receive cannot receive stock');
 reset role;
 
 -- Restore sales.create. Product cost remains hidden because employee lacks inventory.manage.
@@ -239,9 +239,9 @@ select set_config('request.jwt.claims','{"sub":"91000000-0000-4000-8000-00000000
 set local role authenticated;
 update phase3_employee_fixture set owner_sales=(select count(*) from biztrack.sales where business_id=phase3_employee_fixture.business_id), sales_history=biztrack.list_product_sales(business_id,50);
 reset role;
-select is((select owner_sales from phase3_employee_fixture),2::bigint,
-  'owner can see employee sale in workspace');
-select is((select jsonb_array_length(sales_history) from phase3_employee_fixture),2,
+select is((select owner_sales from phase3_employee_fixture),3::bigint,
+  'owner can see all three workspace sales including the Nairobi timezone-boundary sale');
+select is((select jsonb_array_length(sales_history) from phase3_employee_fixture),3,
   'owner sales history includes every workspace sale');
 select ok((select sales_history->0->>'gross_profit' is not null
   and sales_history->0->'lines'->0->>'unit_cost' is not null
