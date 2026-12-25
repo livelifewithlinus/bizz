@@ -93,3 +93,7 @@ Local mode has no accounts, so local employees do not sign in and permissions ar
 - Payment methods are held in `biztrack.sale_payment_methods` so legacy sales remain intact. Older sales without a recorded method appear as unclassified in Owner payment reports.
 - Owner payment analytics separates M-Pesa and cash collections. Selecting M-Pesa records the salesperson's declaration only; it does not verify a Safaricom payment or replace Daraja integration/reconciliation.
 - Offline sales retain their payment method in the local outbox and use the same server RPC when synchronized.
+
+
+- The Owner's payment accountability view is not a percentage dashboard. Selecting **M-Pesa** or **Cash** opens the individual sales recorded under that method for the selected date range, including timestamp, sale reference, product quantities and amount. The displayed total is the sum of those recorded sales, for manual comparison against the real M-Pesa account or cash on hand.
+- No M-Pesa API, Daraja integration, STK push, automated payment collection, transaction verification or bank reconciliation is part of this workflow. The salesperson manually selects the method after receiving payment; BizTrack records that declaration only.
