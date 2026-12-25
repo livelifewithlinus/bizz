@@ -38,9 +38,27 @@ export async function getMyWorkspaces() {
 }
 
 export async function signIn(email, password) {
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
   if (error) throw error;
+  const workspaces = await getMyWorkspaces();
+  if (workspaces.length && !workspaces.some(workspace => workspace.owner_id === data.user.id)) {
+    await supabase.auth.signOut();
+    throw new Error("This sign-in is reserved for the business Owner. Staff should use their emailed login link.");
+  }
   return data;
+}
+
+export async function sendStaffLoginLink(email) {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail) throw new Error("Enter your invited email address.");
+  const { error } = await supabase.auth.signInWithOtp({
+    email: normalizedEmail,
+    options: {
+      emailRedirectTo: window.location.origin,
+      shouldCreateUser: false,
+    },
+  });
+  if (error) throw error;
 }
 
 export async function signUp(email, password, fullName) {
@@ -61,18 +79,31 @@ async function sha256Hex(value) {
 }
 
 export async function createEmployeeInvitation(businessId, email, roleId) {
+  const normalizedEmail = email.trim().toLowerCase();
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const token = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
   const tokenHash = await sha256Hex(token);
-  const { data, error } = await biztrackDb().rpc("create_invitation", {
+  const { data: invitationId, error } = await biztrackDb().rpc("create_invitation", {
     p_business: businessId,
-    p_email: email.trim().toLowerCase(),
+    p_email: normalizedEmail,
     p_role: roleId,
     p_token_hash: tokenHash,
     p_ttl: "7 days",
   });
   if (error) throw error;
-  return { id: data, inviteUrl: `${window.location.origin}/?invite=${token}` };
+  const inviteUrl = `${window.location.origin}/?invite=${token}`;
+  const { error: emailError } = await supabase.auth.signInWithOtp({
+    email: normalizedEmail,
+    options: {
+      emailRedirectTo: inviteUrl,
+      shouldCreateUser: true,
+    },
+  });
+  if (emailError) {
+    await biztrackDb().rpc("revoke_invitation", { p_invitation: invitationId });
+    throw emailError;
+  }
+  return { id: invitationId, email: normalizedEmail };
 }
 
 export async function acceptEmployeeInvitation(token) {
