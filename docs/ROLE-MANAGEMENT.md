@@ -1,51 +1,66 @@
-# BizTrack Owner Roles & Permissions
+# BizTrack Roles & Permissions (Phase 4)
 
-## Identity boundaries
+## Core roles
 
-- **Owner** is the business authority for one workspace. The workspace creator is its Owner. Owner authority is derived from `businesses.owner_id`, not an assignable role.
-- **Employee** is a workspace membership. Employees can hold multiple workspace roles.
-- **Developer** is a separate technical identity and is not a workspace role. Developer status does not grant business transaction, cost, profit, or employee-management access.
+BizTrack has exactly three core roles, catalogued in `biztrack.core_roles`:
 
-## Standard role templates
+1. **OWNER** — the highest authority inside one business workspace. Derived from `businesses.owner_id`, never stored as an assignable workspace role, and impossible to invite, grant or rename into.
+2. **SALESPERSON** — the default employee role. Every workspace owns exactly one protected core Salesperson role (`roles.is_core`). Default permissions: `sales.create`, `sales.read_own`, `products.read`, `inventory.read`, `entries.create`, `entries.read_own`, `forms.submit`, `payments.create`. The Owner may add more permissions to it or grant them to individual employees.
+3. **DEVELOPER** — a platform-level technical role, not a workspace employee role. Assignments live in `biztrack_private.platform_role_assignments` and are made only by server-side tooling using the service-role RPCs `biztrack.platform_assign_developer` / `biztrack.platform_revoke_developer`. Developer status alone grants no workspace data.
 
-Every new workspace receives five employee templates:
+## Custom employee roles
 
-1. Sales Attendant
-2. Supervisor
-3. Manager
-4. Inventory Manager
-5. Accountant
+Only the Owner can manage roles. The Owner can:
 
-The Owner is the sixth protected authority. Standard templates can be customized by the Owner but cannot be renamed or archived. Custom roles start with no permissions and can be renamed or archived after employees and pending invitations are reassigned.
+- Create custom roles with granular permissions (`create_role`).
+- Rename custom roles (`rename_role`); the core Salesperson role cannot be renamed.
+- Duplicate any workspace role into a new custom role (`duplicate_role`).
+- Archive unassigned custom roles (`archive_role`); roles still assigned to employees or pending invitations must be reassigned first.
+- Assign multiple roles to one employee (`assign_member_roles`).
+- Override individual employee permissions (`set_member_permission`, `clear_member_permission`).
 
-## Permission calculation
+## Permission rules
 
-For an active employee in an active workspace:
-
-1. Permissions from all assigned roles are combined.
-2. An explicit member permission override takes precedence over the role result.
-3. An explicit denial wins over any role grant.
+1. Permissions from all assigned roles combine.
+2. An explicit employee denial overrides every role grant.
+3. An explicit employee grant adds a permission independent of roles.
 4. Clearing an override restores inherited role permissions.
-5. The Owner retains full workspace authority and cannot be demoted through employee role assignment.
+5. Permission changes take effect on the next request; the server evaluates the current database state, never a cached client claim.
+6. Archived roles grant nothing and cannot be assigned or invited to.
+7. Suspended employees lose all workspace access immediately; reactivation restores it.
+8. Employees can never grant themselves roles, permissions or status changes.
+9. Delegated staff managers (`staff.invite`, `staff.suspend`, `staff.manage`) cannot invite an employee into a role broader than their own effective permissions.
+10. Owner authority cannot be assigned as an employee role.
 
-Roles and memberships are scoped to the same business. Database functions validate the workspace, role and membership on every write.
+## Permission catalogue
 
-## Owner controls
+`biztrack.permissions.category` groups the granular keys exposed by the role editor:
 
-The Settings > Roles & Permissions console provides:
+- **Sales:** `sales.create`, `sales.read_own`, `sales.read_all`, `sales.correct`, `sales.reverse`.
+- **Products:** `products.read`, `products.create`, `products.edit`, `products.archive`.
+- **Inventory:** `inventory.read`, `inventory.receive`, `inventory.adjust`, `inventory.read_history` (legacy `inventory.manage` retained for compatibility).
+- **Expenses:** `expenses.create`, `expenses.read_own`, `expenses.read_all`, `expenses.correct`, `expenses.delete`.
+- **Revenue / Costs / Profit:** `reports.revenue.read`, `reports.costs.read`, `reports.profit.read` — kept as separate permissions.
+- **Reports:** `reports.read`.
+- **Staff:** `staff.invite`, `staff.suspend`, `staff.manage` (legacy `members.manage` retained).
+- **Settings:** `settings.manage`.
+- **Quick Entry & Forms:** `entries.create`, `entries.read_own`, `entries.read_all`, `entries.correct`, `forms.submit`.
 
-- Role templates and custom role creation.
-- Permission editing by operational category.
-- Multi-role assignment per employee.
-- Individual Allow / Deny / Inherit overrides.
-- Access-change audit history with actor, action, target and before/after metadata.
+Product cost prices and gross profit stay hidden from employees unless they hold `reports.costs.read` / `reports.profit.read`.
 
-All writes use owner-checked database RPCs. The browser does not write directly to role, role-permission or member-role tables.
+## Developer technical access
 
-## Security and release notes
+- `platform_assign_developer` requires an existing Supabase Auth identity with a confirmed email and a verification note; it writes `biztrack_private.platform_audit_log`.
+- An Owner may authorize a verified Developer for one workspace with `grant_developer_access(business_id, developer, 'diagnostics', reason, ttl)`. Grants expire within 7 days and are audited (`developer.access_granted`, `developer.access_used`, `developer.access_revoked`).
+- `developer_workspace_diagnostics` returns only non-financial counters for the authorized workspace. Developers have no access to sales, expenses, cost, profit or employee records through it.
+- Revoking the platform role (`platform_revoke_developer`) closes all outstanding grants.
 
-- `member_roles` stores multiple role assignments while retaining `memberships.role_id` as a compatibility/primary-role reference for existing invitation flows.
-- The authorization helper combines `member_roles` and legacy primary-role data. Archived roles do not grant permissions.
-- Product creation, stock receiving/adjustment, sale reversal and financial cost/profit visibility use server-side permission checks.
-- Audit events are stored in `biztrack.audit_logs`.
-- This work is validated only in isolated CI. Do not apply these migrations to the shared Supabase project or deploy production changes without backup, regression review and explicit approval.
+## `/staff` interface
+
+The Staff page is owner-only and contains the employee directory, invitations, status controls, role assignment, custom role creation, permission editor (grouped from the database catalogue), duplicate/archive actions, individual overrides and audit history. All writes go through owner-checked database RPCs; direct table writes are not granted.
+
+## Migration and verification notes
+
+- Migration: `supabase/migrations/20261225100000_biztrack_phase4_core_roles_and_permissions.sql`.
+- Tests: `supabase/tests/database/phase4_core_roles_permissions.test.sql` (82 pgTAP assertions) plus the phase 1–3 suites.
+- The migration is validated against a local PostgreSQL instance only. Do not apply it to the shared Supabase project or deploy to production without backup, review and explicit approval.

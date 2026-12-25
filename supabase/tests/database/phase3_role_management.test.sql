@@ -1,6 +1,6 @@
 -- BizTrack Phase 3: multi-role assignment, explicit overrides and owner-only role administration.
 begin;
-select plan(28);
+select plan(29);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values
@@ -18,8 +18,10 @@ select set_config('request.jwt.claims','{"sub":"11000000-0000-4000-8000-00000000
 set local role authenticated;
 insert into bt_role_fixture(business_id) select biztrack.create_business('Role Management Test','KES');
 update bt_role_fixture set
- sales_role=(select id from biztrack.roles where business_id=(select business_id from bt_role_fixture) and name='Sales Attendant'),
- inventory_role=(select id from biztrack.roles where business_id=(select business_id from bt_role_fixture) and name='Inventory Manager');
+ sales_role=(select id from biztrack.roles where business_id=(select business_id from bt_role_fixture) and name='Salesperson');
+update bt_role_fixture set inventory_role=biztrack.create_role(
+ business_id,'Inventory Manager',
+ array['inventory.manage','inventory.read','inventory.receive','inventory.adjust','products.read','products.create']);
 update bt_role_fixture set custom_role=biztrack.create_role(business_id,'Customer Service',array['sales.create','reports.revenue.read','expenses.correct']);
 select biztrack.set_role_permissions((select business_id from bt_role_fixture),(select custom_role from bt_role_fixture),array['reports.revenue.read','expenses.correct']);
 update bt_role_fixture set membership_id=biztrack.create_invitation(
@@ -49,7 +51,7 @@ select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000002'
 select set_config('request.jwt.claims','{"sub":"11000000-0000-4000-8000-000000000002","role":"authenticated","email":"role-employee@biztrack.test"}',true);
 set local role authenticated;
 select is((select count(*) from biztrack.member_roles where membership_id=(select membership_id from bt_role_fixture)),3::bigint,'employee can hold multiple roles in one workspace');
-select ok(biztrack_private.can((select business_id from bt_role_fixture),'sales.create'),'Sales Attendant role grants sales creation');
+select ok(biztrack_private.can((select business_id from bt_role_fixture),'sales.create'),'Salesperson role grants sales creation');
 select ok(biztrack_private.can((select business_id from bt_role_fixture),'expenses.correct'),'expense correction is granted independently');
 select ok(not biztrack_private.can((select business_id from bt_role_fixture),'sales.correct'),'expense correction does not grant sales correction');
 select ok(biztrack_private.can((select business_id from bt_role_fixture),'products.create'),'Inventory Manager role grants product registration');
@@ -122,9 +124,10 @@ select throws_ok($test$select biztrack.archive_role((select business_id from bt_
  'P0001','Reassign employees and invitations before archiving this role','assigned custom role cannot be archived');
 select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='member.roles_changed'),1::bigint,'role assignment is written to audit history');
 select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='role.permissions_changed'),2::bigint,'role permission changes are written to audit history');
-select is((select count(*) from biztrack.roles where business_id=(select business_id from bt_role_fixture) and is_default),5::bigint,'workspace receives five employee role templates plus protected Owner authority');
-select is((select count(*) from biztrack.role_permissions where role_id=(select custom_role from bt_role_fixture)),1::bigint,'role permission editor replaces the role permission set');
-select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='role.created'),1::bigint,'custom role creation is audited');
+select is((select count(*) from biztrack.roles where business_id=(select business_id from bt_role_fixture) and is_core),1::bigint,'workspace receives exactly one core Salesperson role');
+select is((select count(*) from biztrack.roles where business_id=(select business_id from bt_role_fixture) and lower(name) in ('owner','developer')),0::bigint,'Owner and Developer are never workspace role rows');
+select is((select count(*) from biztrack.role_permissions where role_id=(select custom_role from bt_role_fixture)),2::bigint,'role permission editor replaces the role permission set');
+select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='role.created'),2::bigint,'custom role creation is audited');
 select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='member.permission_changed'),2::bigint,'individual allow and deny overrides are audited');
 select is((select count(*) from biztrack.audit_logs where business_id=(select business_id from bt_role_fixture) and action='member.permission_override_cleared'),2::bigint,'clearing an employee override is audited');
 select biztrack.assign_member_roles(

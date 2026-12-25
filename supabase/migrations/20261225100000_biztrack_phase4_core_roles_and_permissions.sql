@@ -1093,6 +1093,9 @@ begin
   select email, email_confirmed_at into v_email, v_confirmed from auth.users where id = p_user;
   if v_email is null then raise exception 'Supabase Auth identity not found'; end if;
   if v_confirmed is null then raise exception 'Supabase Auth identity is not verified'; end if;
+  -- Audited workspace diagnostics attribute the actor through biztrack.profiles.
+  insert into biztrack.profiles(id, full_name)
+  values (p_user, nullif(trim(v_email),'')) on conflict(id) do nothing;
   insert into biztrack_private.platform_role_assignments(
     user_id, role_code, status, verification_note, assigned_by
   ) values (p_user, 'DEVELOPER', 'active', trim(p_verification_note), auth.uid())
@@ -1238,6 +1241,7 @@ begin
   ) into v_result
   from biztrack.businesses b where b.id = p_business;
   if v_result is null then raise exception 'Workspace not found'; end if;
+  insert into biztrack.profiles(id) values (auth.uid()) on conflict(id) do nothing;
   insert into biztrack.audit_logs(business_id, actor_id, action, entity_type, entity_id, metadata)
   values (p_business, auth.uid(), 'developer.access_used', 'business', p_business,
     jsonb_build_object('scope', 'diagnostics'));

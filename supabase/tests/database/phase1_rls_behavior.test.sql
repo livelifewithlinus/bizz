@@ -28,7 +28,7 @@ select set_config('request.jwt.claims','{"sub":"10000000-0000-4000-8000-00000000
 set local role authenticated;
 update bt_fixture set invitation_id=biztrack.create_invitation(
  (select business_id from bt_fixture),'employee@biztrack.test',
- (select id from biztrack.roles where business_id=(select business_id from bt_fixture) and name='Sales Attendant'),
+ (select id from biztrack.roles where business_id=(select business_id from bt_fixture) and name='Salesperson'),
  repeat('a',64),interval '7 days');
 reset role;
 
