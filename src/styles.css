@@ -39,3 +39,20 @@
 .team-member-info small{color:#7b8981;font-size:12px}
 .team-member .subtle-btn,.team-member .danger-btn{padding:8px 10px;font-size:12px;white-space:nowrap}
 @media(max-width:700px){.invite-form{grid-template-columns:1fr}.team-member{flex-wrap:wrap}.team-member-info{flex-basis:100%}.invite-link{align-items:flex-start;flex-direction:column}}
+
+
+.payment-report-panel{margin:0 0 18px;padding:20px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.payment-report-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;color:#39744f}
+.payment-report-heading h3{margin:6px 0 4px;font:800 17px Manrope;color:#173b2c}
+.payment-report-heading p{margin:0;color:#829087;font-size:11px}
+.payment-report-dates{display:flex;gap:10px;margin:16px 0}
+.payment-report-dates label{display:grid;gap:5px;color:#617067;font-size:10px;font-weight:700}
+.payment-report-dates input{height:36px;border:1px solid #e1e8e1;border-radius:8px;padding:0 9px;color:#30483a;font-size:11px}
+.payment-report-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.payment-report-grid article{display:grid;gap:7px;padding:14px;border:1px solid #e7eee7;border-radius:10px;background:#f9fbf9}
+.payment-report-grid article span{display:flex;align-items:center;gap:6px;color:#6f8075;font-size:11px;font-weight:700}
+.payment-report-grid article strong{font:800 19px Manrope;color:#214a32;overflow-wrap:anywhere}
+.payment-report-grid article small{color:#8a978e;font-size:10px}
+.payment-report-note,.payment-report-error{font-size:11px;color:#7b897f}.payment-report-error{color:#a13b2c}
+.payment-report-footnote{margin:13px 0 0;color:#8b978e;font-size:9px;line-height:1.5}
+@media(max-width:700px){.payment-report-dates{display:grid;grid-template-columns:1fr 1fr}.payment-report-grid{grid-template-columns:1fr}}
