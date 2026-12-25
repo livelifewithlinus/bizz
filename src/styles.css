@@ -12,7 +12,7 @@
 .auth-card p{margin:0 0 8px;color:#718078;line-height:1.6}
 .auth-card input,.auth-card select{width:100%;min-height:48px;padding:0 14px;border:1px solid #dfe7e1;border-radius:11px;background:#fff;color:#173b2c;font:inherit}
 .auth-card .brandmark{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:#e9f3ec;color:#1b7047}
-.auth-card .form-error{padding:10px 12px;border-radius:10px;background:#fff0ed;color:#a13b2c;font-size:13px}
+.auth-card .form-error{padding:10px 12px;border-radius:10px;background:#fff0ed;color:#a13b2c;font-size:13px}.auth-card .auth-success{padding:11px 12px;border-radius:10px;background:#edf8ef;color:#276a42;font-size:13px}.role-pill{display:inline-flex;align-items:center;width:max-content;border-radius:30px;padding:5px 9px;font-size:9px;font-weight:800;letter-spacing:.5px}.owner-pill{background:#fff5d8;color:#805b0b}.salesperson-pill{background:#eaf5ee;color:#276b46}.owner-member{background:#fbfcfa;padding:13px 10px;border:1px solid #e8eee8;border-radius:10px;margin:12px 0}.owner-member .role-pill{margin-left:auto}
 .auth-card .text-btn{align-self:center}
 .workspace-copy select{max-width:170px;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;outline:none}
 .profile .icon-btn{margin-left:auto}
