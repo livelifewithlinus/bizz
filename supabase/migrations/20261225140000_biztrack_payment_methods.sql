@@ -184,7 +184,7 @@ begin
   if not biztrack_private.is_owner(p_business) then
     raise exception 'Only the Owner can view payment reconciliation details';
   end if;
-  if p_payment_method not in ('cash','mpesa') then
+  if coalesce(p_payment_method,'') not in ('cash','mpesa') then
     raise exception 'Unsupported payment method';
   end if;
   if p_from is null or p_to is null or p_to<p_from or p_to-p_from>366 then
