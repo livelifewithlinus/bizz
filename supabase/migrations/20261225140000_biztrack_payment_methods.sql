@@ -160,4 +160,67 @@ grant execute on function biztrack.post_product_sale_with_payment(uuid,uuid,time
   biztrack.list_product_sale_payments(uuid,integer),
   biztrack.product_sales_payment_analytics(uuid,date,date) to authenticated;
 
+
+-- Owner-only transaction ledger for manual cash/M-Pesa reconciliation.
+create or replace function biztrack.list_product_sales_by_payment(
+  p_business uuid,
+  p_payment_method text,
+  p_from date,
+  p_to date,
+  p_limit integer default 200
+) returns table(
+  sale_id uuid,
+  occurred_at timestamptz,
+  amount numeric,
+  currency_code text,
+  items jsonb
+)
+language plpgsql stable security definer
+set search_path=pg_catalog,biztrack,biztrack_private,auth
+as $
+declare v_timezone text;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if not biztrack_private.is_owner(p_business) then
+    raise exception 'Only the Owner can view payment reconciliation details';
+  end if;
+  if p_payment_method not in ('cash','mpesa') then
+    raise exception 'Unsupported payment method';
+  end if;
+  if p_from is null or p_to is null or p_to<p_from or p_to-p_from>366 then
+    raise exception 'Invalid payment ledger date range';
+  end if;
+  if p_limit is null or p_limit<1 or p_limit>500 then
+    raise exception 'Invalid payment ledger limit';
+  end if;
+  select timezone into v_timezone from biztrack.businesses
+  where id=p_business and status='active';
+  if not found then raise exception 'Active workspace not found'; end if;
+
+  return query
+  select s.id,s.occurred_at,
+    coalesce(sum(si.line_total),0)::numeric,
+    s.currency_code,
+    coalesce(jsonb_agg(jsonb_build_object(
+      'product',si.description,'quantity',si.quantity,'unit_price',si.unit_price,
+      'line_amount',si.line_total
+    ) order by si.created_at),'[]'::jsonb)
+  from biztrack.sales s
+  join biztrack.sale_payment_methods pm
+    on pm.business_id=s.business_id and pm.sale_id=s.id
+  left join biztrack.sale_items si
+    on si.business_id=s.business_id and si.sale_id=s.id
+  where s.business_id=p_business and s.status<>'voided'
+    and pm.payment_method=p_payment_method
+    and s.occurred_at >= (p_from::timestamp at time zone v_timezone)
+    and s.occurred_at < ((p_to+1)::timestamp at time zone v_timezone)
+  group by s.id
+  order by s.occurred_at desc
+  limit p_limit;
+end
+$;
+
+revoke all on function biztrack.list_product_sales_by_payment(uuid,text,date,date,integer) from public,anon;
+grant execute on function biztrack.list_product_sales_by_payment(uuid,text,date,date,integer) to authenticated;
+
 commit;
