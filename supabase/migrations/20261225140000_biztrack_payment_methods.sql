@@ -31,7 +31,7 @@ declare
   v_sale uuid;
   v_existing_method text;
 begin
-  if p_payment_method not in ('cash','mpesa') then
+  if coalesce(p_payment_method,'') not in ('cash','mpesa') then
     raise exception 'Unsupported payment method';
   end if;
 
