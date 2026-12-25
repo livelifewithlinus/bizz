@@ -70,3 +70,26 @@ Local mode has no accounts, so local employees do not sign in and permissions ar
 - Migration: `supabase/migrations/20261225100000_biztrack_phase4_core_roles_and_permissions.sql`.
 - Tests: `supabase/tests/database/phase4_core_roles_permissions.test.sql` (82 pgTAP assertions) plus the phase 1–3 suites.
 - The migration is validated against a local PostgreSQL instance only. Do not apply it to the shared Supabase project or deploy to production without backup, review and explicit approval.
+
+## Owner-only password sign-in and passwordless staff invitations
+
+- The Owner signs in with the existing Supabase email-and-password identity. The application no longer offers public account creation.
+- Staff use the **Staff login link** screen. It sends a passwordless Supabase email link only to an existing invited account (`shouldCreateUser: false`).
+- The login screen exposes **Resend login link** after the first request.
+- When the Owner invites a new employee, the invitation record is created first with the selected workspace role and a SHA-256 token hash. Supabase sends the employee a passwordless email link whose redirect carries the one-time BizTrack invitation token.
+- The database invitation binds the token to the invited email, workspace and selected role. Acceptance activates the membership and assigns that role; the employee cannot choose or alter it.
+- If email delivery fails, the pending invitation is revoked. The invitation remains subject to the existing seven-day expiry and single-use checks.
+- Staff who have no active workspace must ask the Owner for a fresh invitation; they cannot create a workspace from the staff login flow.
+- Owner identity is shown as **Owner** in `/staff`; employee role names are displayed on each staff record. The **Developer** remains a platform-level core role and is not assignable as a workspace employee role.
+- Supabase Auth email delivery and redirect allowlists must be configured for the deployed BizTrack origin. The application does not contain SMTP credentials or service-role keys.
+
+## Tap-to-sell counter and payment recording
+
+- Employees are directed to the **Sales Counter** as their only workspace screen.
+- Products are presented as large touch targets. Tapping a product opens a quantity prompt; multiple products can be added to one customer transaction.
+- The salesperson selects **M-Pesa** or **Cash** before submitting.
+- Payment method is saved with the sale through the `post_product_sale_with_payment` RPC. The RPC wraps the existing stock-locked and idempotent sale-posting function in the same database transaction.
+- Replaying a sale mutation with a different payment method is rejected.
+- Payment methods are held in `biztrack.sale_payment_methods` so legacy sales remain intact. Older sales without a recorded method appear as unclassified in Owner payment reports.
+- Owner payment analytics separates M-Pesa and cash collections. Selecting M-Pesa records the salesperson's declaration only; it does not verify a Safaricom payment or replace Daraja integration/reconciliation.
+- Offline sales retain their payment method in the local outbox and use the same server RPC when synchronized.
