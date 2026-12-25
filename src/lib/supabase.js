@@ -87,7 +87,7 @@ export async function getWorkspaceTeam(businessId) {
   const db = biztrackDb();
   const [{ data: memberships, error: membershipError }, { data: roles, error: rolesError }] = await Promise.all([
     db.from("memberships").select("id,user_id,role_id,status,joined_at").eq("business_id", businessId).order("joined_at", { ascending: true }),
-    db.from("roles").select("id,name,is_archived").eq("business_id", businessId).eq("is_archived", false).order("name"),
+    db.from("roles").select("id,name,is_archived,is_core,is_default").eq("business_id", businessId).eq("is_archived", false).order("name"),
   ]);
   if (membershipError) throw membershipError;
   if (rolesError) throw rolesError;
@@ -122,7 +122,7 @@ export async function getWorkspaceTeam(businessId) {
         roleNames: assignedIds.map(id => roleMap.get(id)?.name).filter(Boolean),
         roleIds: assignedIds, canReadAll: overrideMap.get(m.id + ":entries.read_all") === true };
     }),
-    roles: (roles || []).sort((a,b) => (a.name === "Sales Attendant" ? -1 : b.name === "Sales Attendant" ? 1 : a.name.localeCompare(b.name))),
+    roles: (roles || []).sort((a,b) => (Number(b.is_core) - Number(a.is_core)) || a.name.localeCompare(b.name)),
   };
 }
 
