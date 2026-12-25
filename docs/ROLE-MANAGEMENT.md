@@ -59,6 +59,12 @@ Product cost prices and gross profit stay hidden from employees unless they hold
 
 The Staff page is owner-only and contains the employee directory, invitations, status controls, role assignment, custom role creation, permission editor (grouped from the database catalogue), duplicate/archive actions, individual overrides and audit history. All writes go through owner-checked database RPCs; direct table writes are not granted.
 
+### Local-first mode
+
+When the app runs without cloud sync (`VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` absent), `/staff` renders the same roles console against a local store (`src/lib/localRoles.js`, persisted in the browser under `biztrack.localRoles.v1`). It mirrors the Phase 4 contract: the Owner / Salesperson / Developer core role catalogue, the full permission catalogue with Salesperson defaults, custom role create/rename/duplicate/archive with reserved-name and in-use guards, a local staff roster with multi-role assignment, suspend/reactivate/remove, per-permission allow/deny overrides and an access audit trail. Owner authority is read-only and always includes every permission.
+
+Local mode has no accounts, so local employees do not sign in and permissions are not server-enforced; the console states this on the page. Role and staff data created locally stays on that device and is not uploaded when a cloud workspace is later connected.
+
 ## Migration and verification notes
 
 - Migration: `supabase/migrations/20261225100000_biztrack_phase4_core_roles_and_permissions.sql`.
