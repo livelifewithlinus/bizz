@@ -135,7 +135,7 @@ function App(){
   const activeWorkspace=workspaces.find(w=>w.id===activeWorkspaceId);
   const isOwner=!supabaseConfigured||activeWorkspace?.owner_id===user?.id;
   const nav=isOwner?[["Overview",LayoutDashboard],["Entries",Activity],["Forms",FilePlus2],["Reports",BarChart3],["Inventory",ShoppingBag],["Staff",Users],["Settings",Settings]]:[["Inventory",ShoppingBag]];
-  useEffect(()=>{if(supabaseConfigured&&user&&activeWorkspaceId&&!isOwner)setTab("Inventory")},[user,activeWorkspaceId,isOwner]);
+  useEffect(()=>{if(supabaseConfigured&&user&&activeWorkspaceId)setTab(isOwner?"Overview":"Inventory")},[user,activeWorkspaceId,isOwner]);
   useEffect(()=>{
     if(!supabaseConfigured||!user||!activeWorkspaceId||!isOwner)return;
     let alive=true;
