@@ -63,3 +63,102 @@
 .role-local-add .primary{justify-content:center;height:40px}
 @media(max-width:900px){.core-role-strip{grid-template-columns:1fr}}
 @media(max-width:700px){.role-local-add{grid-template-columns:1fr}.role-local-add .primary{width:100%}.role-employee-actions{justify-content:flex-start}}
+
+/* Roles dashboard */
+.role-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.roles-dash{display:grid;gap:14px}
+.dash-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.dash-metric{display:grid;gap:6px;text-align:left;padding:14px;border:1px solid #e4ebe5;border-radius:12px;background:#fff;color:#173b2c;transition:border-color .15s ease,box-shadow .15s ease}
+.dash-metric:hover{border-color:#b9d6c4;box-shadow:0 4px 14px rgba(23,59,44,.06)}
+.dash-metric:focus-visible,.dash-link:focus-visible,.dash-cov:focus-visible{outline:2px solid #39875a;outline-offset:2px}
+.dash-metric-label{font-size:9px;letter-spacing:.9px;text-transform:uppercase;font-weight:700;color:#6f8077}
+.dash-metric strong{font:800 24px/1 Manrope;letter-spacing:-.5px;color:#173b2c}
+.dash-metric strong small{font:600 11px Manrope;color:#819087;letter-spacing:0}
+.dash-metric-note{font-size:10px;line-height:1.4;color:#819087}
+.dash-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:14px;align-items:start}
+.dash-side{display:grid;gap:14px;min-width:0}
+.dash-panel{border:1px solid #e4ebe5;border-radius:12px;background:#fff;padding:16px;min-width:0}
+.dash-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:13px}
+.dash-panel-head h4{margin:0 0 4px;font:800 14px Manrope;color:#173b2c}
+.dash-panel-head p{margin:0;font-size:11px;line-height:1.5;color:#78867e}
+.dash-link{display:inline-flex;align-items:center;gap:5px;border:0;background:none;padding:2px 0;color:#256b45;font-size:11px;font-weight:700;white-space:nowrap}
+.dash-link:hover{color:#164a30;text-decoration:underline}
+.dash-role-list{display:grid;gap:9px}
+.dash-role-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 14px;padding:13px 14px;border:1px solid #e7eee8;border-radius:11px;background:#fbfdfb}
+.dash-role-main{display:grid;gap:4px;min-width:0}
+.dash-kind{display:inline-flex;justify-self:start;padding:3px 7px;border-radius:20px;font-size:8px;font-weight:800;letter-spacing:.7px;text-transform:uppercase}
+.dash-kind.owner{background:#fff5d8;color:#805b0b}
+.dash-kind.core{background:#eaf5ee;color:#276b46}
+.dash-kind.custom{background:#f2effa;color:#6a4f98}
+.dash-role-main h5{margin:0;font:800 14px Manrope;color:#173b2c}
+.dash-role-main p{margin:0;font-size:10px;color:#819087}
+.dash-role-figures{display:flex;gap:18px;text-align:right}
+.dash-role-figures>div{display:grid;gap:2px;align-content:start}
+.dash-role-figures b{font:800 18px/1.1 Manrope;color:#173b2c}
+.dash-role-figures small{font-size:9px;color:#819087;white-space:nowrap}
+.dash-role-foot{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;border-top:1px solid #edf2ed;padding-top:10px}
+.dash-people{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.dash-person{display:inline-flex;align-items:center;gap:5px;max-width:170px;padding:3px 8px 3px 3px;border:1px solid #e4ebe5;border-radius:20px;background:#fff;font-size:10px;color:#30483a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dash-person i{display:grid;place-items:center;width:19px;height:19px;flex:none;border-radius:50%;background:#e8f2ea;color:#235c3d;font-style:normal;font-size:8px;font-weight:800}
+.dash-person-more{font-size:10px;color:#819087}
+.dash-unassigned{font-size:10px;color:#93a097}
+.dash-role-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dash-role-actions .subtle-btn{padding:6px 10px;font-size:10px}
+.dash-attention-list{display:grid;gap:9px;list-style:none;margin:0;padding:0}
+.dash-attention-item{display:flex;gap:10px;padding:11px 12px;border:1px solid #e9efea;border-radius:10px;background:#fbfdfb}
+.dash-attention-item.warning{background:#fffaf0;border-color:#f1e4c6}
+.dash-attention-icon{width:28px;height:28px;flex:none;border-radius:8px;display:grid;place-items:center;background:#eef5ef;color:#2f744e}
+.dash-attention-item.warning .dash-attention-icon{background:#f8ecd2;color:#8a6109}
+.dash-attention-item>div{display:grid;gap:4px;min-width:0}
+.dash-attention-item b{font-size:12px;color:#234333}
+.dash-attention-item p{margin:0;font-size:10px;line-height:1.5;color:#6f8077;overflow-wrap:anywhere}
+.dash-clear{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border:1px solid #e4efe6;border-radius:10px;background:#f6faf6}
+.dash-clear-icon{width:28px;height:28px;flex:none;border-radius:8px;display:grid;place-items:center;background:#e3f1e6;color:#25683f}
+.dash-clear b{font-size:12px;color:#234333}
+.dash-clear p{margin:4px 0 0;font-size:10px;line-height:1.5;color:#6f8077}
+.dash-activity{list-style:none;margin:0;padding:0;display:grid}
+.dash-activity li{display:flex;gap:10px;padding:10px 0;border-top:1px solid #eef2ee}
+.dash-activity li:first-child{border-top:0;padding-top:2px}
+.dash-activity-mark{width:7px;height:7px;margin-top:5px;border-radius:50%;background:#4c9a6c;flex:none}
+.dash-activity b{font-size:11px;color:#234333}
+.dash-activity p{margin:3px 0 0;font-size:10px;line-height:1.45;color:#6f8077;overflow-wrap:anywhere}
+.dash-activity small{display:block;margin-top:3px;font-size:9px;color:#93a097}
+.dash-matrix-scroll{overflow-x:auto;margin:0 -4px;padding:0 4px}
+.dash-matrix-table{width:100%;min-width:520px;border-collapse:separate;border-spacing:6px}
+.dash-matrix-table thead th{text-align:center;vertical-align:bottom;padding:0 2px 4px}
+.dash-matrix-table thead th:first-child{text-align:left}
+.dash-matrix-table thead th span{display:block;font:800 11px Manrope;color:#173b2c}
+.dash-matrix-table thead th small{display:block;margin-top:2px;font-size:8px;letter-spacing:.5px;text-transform:uppercase;font-weight:700;color:#819087}
+.dash-matrix-table tbody th{text-align:left;white-space:nowrap;padding:0 10px 0 0;font-size:11px;font-weight:700;color:#30483a}
+.dash-matrix-table tbody th small{display:block;margin-top:2px;font-size:9px;font-weight:400;color:#93a097}
+.dash-cov{width:100%;min-width:64px;height:34px;display:inline-flex;align-items:baseline;justify-content:center;gap:1px;border:1px solid transparent;border-radius:8px;background:#f4f7f4;color:#173b2c;font-variant-numeric:tabular-nums;transition:filter .15s ease}
+.dash-cov b{font:800 12px Manrope}
+.dash-cov span{font-size:9px;opacity:.7}
+.dash-cov:hover{filter:brightness(.95)}
+.dash-cov.cov-0{background:#f4f7f4;color:#7d8c83}
+.dash-cov.cov-1{background:#e2f0e6}
+.dash-cov.cov-2{background:#c8e3d1}
+.dash-cov.cov-3{background:#a7d5b8}
+.dash-legend{display:flex;align-items:center;gap:5px;font-size:9px;color:#819087;white-space:nowrap}
+.dash-legend i{width:12px;height:12px;border-radius:3px;border:1px solid #e0e9e1;margin-left:6px}
+.dash-legend i:first-child{margin-left:0}
+.dash-legend .cov-0{background:#f4f7f4}
+.dash-legend .cov-1{background:#e2f0e6}
+.dash-legend .cov-2{background:#c8e3d1}
+.dash-legend .cov-3{background:#a7d5b8}
+.dash-footnote{display:flex;align-items:center;gap:8px;margin:0;padding:11px;border-radius:9px;background:#f4f7f4;color:#75857a;font-size:10px;line-height:1.5}
+
+/* Integrated employee management */
+.role-invite-hint{margin:0 0 6px;font-size:10px;line-height:1.5;color:#78867e}
+.role-invite-hint b{color:#2c5a3f}
+.role-filter-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid #d9e8dd;border-radius:10px;background:#f4f9f5;font-size:11px;color:#5f7367}
+.role-filter-bar b{color:#234333}
+.role-filter-bar .subtle-btn{padding:6px 10px;font-size:10px}
+.role-employee-card.owner-card{background:#fbfcfa}
+.role-employee-card.suspended{background:#fffaf0;border-color:#f1e4c6}
+.role-tag.owner-tag{background:#fff5d8;color:#805b0b}
+.role-employee-actions .role-tag{max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.role-employee-head>.role-employee-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+
+@media(max-width:980px){.dash-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-grid{grid-template-columns:1fr}}
+@media(max-width:620px){.dash-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.dash-metric{padding:12px}.dash-metric strong{font-size:20px}.dash-role-card{grid-template-columns:1fr}.dash-role-figures{text-align:left;gap:22px}.dash-panel{padding:14px}.dash-panel-head{flex-direction:column;gap:8px}.dash-legend{flex-wrap:wrap}.role-filter-bar{align-items:flex-start;flex-direction:column}.dash-metrics{grid-template-columns:1fr 1fr}}
