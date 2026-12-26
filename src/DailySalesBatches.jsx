@@ -9,9 +9,10 @@ const amount=value=>value===null||value===undefined?"":String(value);
 
 export default function DailySalesBatches({businessId,currency="KES"}){
  const [date,setDate]=useState(today),[batch,setBatch]=useState(null),[loading,setLoading]=useState(true);
- const [saving,setSaving]=useState(false),[actualCash,setActualCash]=useState(""),[verifiedMpesa,setVerifiedMpesa]=useState("");
+ const [saving,setSaving]=useState(false),[actualCash,setActualCash]=useState(""),[verifiedMpesa,setVerifiedMpesa]=useState(""),[reconciliationSaved,setReconciliationSaved]=useState(false);
  const [notes,setNotes]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[query,setQuery]=useState("");
- const online=typeof navigator==="undefined"||navigator.onLine;
+ const [online,setOnline]=useState(()=>typeof navigator==="undefined"||navigator.onLine);
+ useEffect(()=>{const up=()=>setOnline(true),down=()=>setOnline(false);window.addEventListener("online",up);window.addEventListener("offline",down);return()=>{window.removeEventListener("online",up);window.removeEventListener("offline",down)},[]);
  const load=useCallback(async()=>{
   if(!businessId||!supabaseConfigured){setBatch(null);setLoading(false);return}
   setLoading(true);setError("");
@@ -19,6 +20,7 @@ export default function DailySalesBatches({businessId,currency="KES"}){
    const {data,error:rpcError}=await biztrackDb().rpc("get_daily_sales_batch",{p_business:businessId,p_date:date});
    if(rpcError)throw rpcError;
    setBatch(data||null);
+   setReconciliationSaved(data?.actual_cash!==null&&data?.actual_cash!==undefined&&data?.verified_mpesa!==null&&data?.verified_mpesa!==undefined);
    setActualCash(amount(data?.actual_cash));
    setVerifiedMpesa(amount(data?.verified_mpesa));
    setNotes(data?.reconciliation_notes||"");
@@ -36,7 +38,7 @@ export default function DailySalesBatches({businessId,currency="KES"}){
   try{
    const {error:rpcError}=await biztrackDb().rpc("save_daily_sales_reconciliation",{p_business:businessId,p_date:date,p_actual_cash:Number(actualCash),p_verified_mpesa:Number(verifiedMpesa),p_notes:notes.trim()||null});
    if(rpcError)throw rpcError;
-   await load();setNotice("Reconciliation saved. The batch is ready for Owner review.");
+   await load();setReconciliationSaved(true);setNotice("Reconciliation saved. The batch is ready for Owner review.");
   }catch(e){setError(e.message||"Reconciliation could not be saved.")}
   finally{setSaving(false)}
  }
@@ -81,13 +83,13 @@ export default function DailySalesBatches({businessId,currency="KES"}){
    <section className="db-panel">
     <div className="db-section-title"><div><Wallet size={18}/><div><h2>Cash & M-Pesa reconciliation</h2><p>Enter the actual amounts checked by the Owner.</p></div></div></div>
     <div className="db-reconcile-grid">
-     <label>Actual cash physically counted ({currency})<input type="number" min="0" step="0.01" value={actualCash} onChange={e=>setActualCash(e.target.value)} placeholder="Enter counted cash" disabled={status==="approved"}/><small>Recorded: {money(batch.cash_sales,currency)}</small><b className={cashDifference===0?"balanced":cashDifference<0?"negative":"positive"}>{cashDifference===null?"Not entered":cashDifference===0?"Balanced":cashDifference<0?"Short by ":"Surplus "}{cashDifference===null||cashDifference===0?"":money(Math.abs(cashDifference),currency)}</b></label>
-     <label>Actual M-Pesa verified ({currency})<input type="number" min="0" step="0.01" value={verifiedMpesa} onChange={e=>setVerifiedMpesa(e.target.value)} placeholder="Enter statement total" disabled={status==="approved"}/><small>Recorded: {money(batch.mpesa_sales,currency)}</small><b className={mpesaDifference===0?"balanced":mpesaDifference<0?"negative":"positive"}>{mpesaDifference===null?"Not entered":mpesaDifference===0?"Balanced":mpesaDifference<0?"Short by ":"Surplus "}{mpesaDifference===null||mpesaDifference===0?"":money(Math.abs(mpesaDifference),currency)}</b></label>
+     <label>Actual cash physically counted ({currency})<input type="number" min="0" step="0.01" value={actualCash} onChange={e=>{setActualCash(e.target.value);setReconciliationSaved(false)}} placeholder="Enter counted cash" disabled={status==="approved"}/><small>Recorded: {money(batch.cash_sales,currency)}</small><b className={cashDifference===0?"balanced":cashDifference<0?"negative":"positive"}>{cashDifference===null?"Not entered":cashDifference===0?"Balanced":cashDifference<0?"Short by ":"Surplus "}{cashDifference===null||cashDifference===0?"":money(Math.abs(cashDifference),currency)}</b></label>
+     <label>Actual M-Pesa verified ({currency})<input type="number" min="0" step="0.01" value={verifiedMpesa} onChange={e=>{setVerifiedMpesa(e.target.value);setReconciliationSaved(false)}} placeholder="Enter statement total" disabled={status==="approved"}/><small>Recorded: {money(batch.mpesa_sales,currency)}</small><b className={mpesaDifference===0?"balanced":mpesaDifference<0?"negative":"positive"}>{mpesaDifference===null?"Not entered":mpesaDifference===0?"Balanced":mpesaDifference<0?"Short by ":"Surplus "}{mpesaDifference===null||mpesaDifference===0?"":money(Math.abs(mpesaDifference),currency)}</b></label>
     </div>
-    <label className="db-notes">Owner's reconciliation notes<textarea rows="3" value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Explain any difference, missing receipt or unusual transaction…" disabled={status==="approved"}/></label>
+    <label className="db-notes">Owner's reconciliation notes<textarea rows="3" value={notes} onChange={e=>{setNotes(e.target.value);setReconciliationSaved(false)}} placeholder="Explain any difference, missing receipt or unusual transaction…" disabled={status==="approved"}/></label>
     {hasDifference&&<div className="db-discrepancy"><AlertTriangle size={16}/> A discrepancy exists. Add an explanation before approval.</div>}
     {batch.rejection_reason&&<div className="db-discrepancy">Previous rejection: {batch.rejection_reason}</div>}
-    {status!=="approved"&&<div className="db-actions"><button type="button" className="db-secondary" onClick={saveReconciliation} disabled={saving||!online}>{saving?"Saving…":"Save reconciliation"}</button><button type="button" className="db-danger" onClick={reject} disabled={saving||!online}>Reject batch</button><button type="button" className="db-approve" onClick={approve} disabled={saving||!online||!batch.sales_count||Number(batch.unclassified_sales)>0||actualCash===""||verifiedMpesa===""||(hasDifference&&!notes.trim())}>{saving?"Processing…":"Approve daily batch"}</button></div>}
+    {status!=="approved"&&<div className="db-actions"><button type="button" className="db-secondary" onClick={saveReconciliation} disabled={saving||!online}>{saving?"Saving…":"Save reconciliation"}</button><button type="button" className="db-danger" onClick={reject} disabled={saving||!online}>Reject batch</button><button type="button" className="db-approve" onClick={approve} disabled={saving||!online||!batch.sales_count||Number(batch.unclassified_sales)>0||!reconciliationSaved||actualCash===""||verifiedMpesa===""||(hasDifference&&!notes.trim())}>{saving?"Processing…":"Approve daily batch"}</button></div>}
     {status==="approved"&&<div className="db-approved"><ShieldCheck size={18}/><div><b>Approved by Owner</b><span>{batch.approved_at?new Date(batch.approved_at).toLocaleString("en-KE"):"Approval recorded"}</span></div></div>}
     {batch.approved_by&&status!=="approved"&&<p className="db-muted">This batch was previously approved and now requires renewed review because its transaction set changed.</p>}
    </section>
