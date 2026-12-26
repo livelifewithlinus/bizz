@@ -20,7 +20,7 @@ const money = n => new Intl.NumberFormat("en-KE",{style:"currency",currency:"KES
 const dateLabel = d => new Date(d).toLocaleDateString("en-KE",{day:"numeric",month:"short",year:"numeric"});
 function App(){
   const [entries,setEntries] = useState(()=>{if(supabaseConfigured)return [];try{return JSON.parse(localStorage.getItem("biztrack.entries"))||starter}catch{return starter}});
-  const [tab,setTab] = useState(()=>window.location.pathname.replace(/\/+$/,"")==="/staff"?"Staff":"Overview");
+  const [tab,setTab] = useState(()=>{const path=window.location.pathname.replace(/\/+$/,"");return path==="/staff"?"Staff":path==="/pos"?"Inventory":"Overview"});
   const [modal,setModal] = useState(false);
   const [online,setOnline] = useState(navigator.onLine);
   const [query,setQuery] = useState("");
@@ -56,8 +56,8 @@ function App(){
   const [accessError,setAccessError] = useState("");
   const [workspacesReady,setWorkspacesReady] = useState(!supabaseConfigured);
   const [form,setForm] = useState({type:"sale",title:"",category:"Sales",amount:"",note:"",date:new Date().toISOString().slice(0,10)});
-  useEffect(()=>{const path=tab==="Staff"?"/staff":"/";if(window.location.pathname!==path)window.history.pushState({}, "", path)},[tab]);
-  useEffect(()=>{const onPop=()=>setTab(window.location.pathname.replace(/\/+$/,"")==="/staff"?"Staff":"Overview");window.addEventListener("popstate",onPop);return()=>window.removeEventListener("popstate",onPop)},[]);
+  useEffect(()=>{const path=tab==="Staff"?"/staff":tab==="Inventory"?"/pos":"/";if(window.location.pathname!==path)window.history.pushState({}, "", path)},[tab]);
+  useEffect(()=>{const onPop=()=>{const path=window.location.pathname.replace(/\/+$/,"");setTab(path==="/staff"?"Staff":path==="/pos"?"Inventory":"Overview")};window.addEventListener("popstate",onPop);return()=>window.removeEventListener("popstate",onPop)},[]);
   useEffect(()=>{if(!supabaseConfigured)localStorage.setItem("biztrack.entries",JSON.stringify(entries))},[entries]);
   useEffect(()=>{const up=()=>setOnline(true),down=()=>setOnline(false);addEventListener("online",up);addEventListener("offline",down);if(import.meta.env.PROD&&"serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});return()=>{removeEventListener("online",up);removeEventListener("offline",down)}},[]);
   useEffect(()=>{if(!supabaseConfigured){localStorage.setItem("biztrack.currency",currency);localStorage.setItem("biztrack.business",business);localStorage.setItem("biztrack.inventory",String(inventory))}},[currency,business,inventory]);
