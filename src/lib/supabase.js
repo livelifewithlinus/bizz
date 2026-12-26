@@ -14,6 +14,18 @@ export const supabase = supabaseConfigured
     })
   : null;
 
+const FALLBACK_APP_URL = "https://bizz-green.vercel.app";
+const PREVIEW_ORIGIN = /\.v0\.(app|build)$|\.vusercontent\.net$|\.vercel\.run$|^bizz(?:-git)?-[a-z0-9]+-livelifewithlinus-projects\.vercel\.app$/i;
+
+// Email links must point at the live app, never at a preview or local origin.
+export function appOrigin() {
+  const configured = import.meta.env.VITE_APP_URL;
+  if (configured) return configured.replace(/\/+$/, "");
+  const { hostname, origin } = window.location;
+  const preview = hostname === "localhost" || hostname === "127.0.0.1" || PREVIEW_ORIGIN.test(hostname);
+  return preview ? FALLBACK_APP_URL : origin;
+}
+
 export const biztrackDb = () => {
   if (!supabase) throw new Error("Cloud sync is not configured. Add the BizTrack Supabase environment variables.");
   return supabase.schema("biztrack");
@@ -69,7 +81,7 @@ export async function sendStaffLoginLink(email) {
   const { error } = await supabase.auth.signInWithOtp({
     email: normalizedEmail,
     options: {
-      emailRedirectTo: window.location.origin,
+      emailRedirectTo: appOrigin(),
       shouldCreateUser: false,
     },
   });
@@ -80,7 +92,7 @@ export async function signUp(email, password, fullName) {
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { data: { full_name: fullName }, emailRedirectTo: window.location.href },
+    options: { data: { full_name: fullName }, emailRedirectTo: appOrigin() },
   });
   if (error) throw error;
   return data;
@@ -106,7 +118,7 @@ export async function createEmployeeInvitation(businessId, email, roleId) {
     p_ttl: "7 days",
   });
   if (error) throw error;
-  const inviteUrl = `${window.location.origin}/?invite=${token}`;
+  const inviteUrl = `${appOrigin()}/?invite=${token}`;
   const { error: emailError } = await supabase.auth.signInWithOtp({
     email: normalizedEmail,
     options: {
@@ -118,7 +130,7 @@ export async function createEmployeeInvitation(businessId, email, roleId) {
     await biztrackDb().rpc("revoke_invitation", { p_invitation: invitationId });
     throw emailError;
   }
-  return { id: invitationId, email: normalizedEmail };
+  return { id: invitationId, email: normalizedEmail, inviteUrl };
 }
 
 export async function acceptEmployeeInvitation(token) {
