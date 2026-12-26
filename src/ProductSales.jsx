@@ -20,7 +20,8 @@ export default function ProductSales({businessId,userId,currency="KES",inventory
  const [selectedProduct,setSelectedProduct]=useState(null),[quantityDraft,setQuantityDraft]=useState(""),[paymentMethod,setPaymentMethod]=useState("");
  const [from,setFrom]=useState(new Date(Date.now()-6*86400000).toLocaleDateString("en-CA"));
  const [to,setTo]=useState(new Date().toLocaleDateString("en-CA"));
- const [analytics,setAnalytics]=useState(null),[paymentAnalytics,setPaymentAnalytics]=useState(null),[reversingId,setReversingId]=useState("");\n const [completedSale,setCompletedSale]=useState(null);
+ const [analytics,setAnalytics]=useState(null),[paymentAnalytics,setPaymentAnalytics]=useState(null),[reversingId,setReversingId]=useState("");
+ const [completedSale,setCompletedSale]=useState(null);
  const permissionKey=(permissions||[]).join("|");
  const permissionSet=useMemo(()=>new Set(permissions||[]),[permissionKey]);
  const can=(...keys)=>isOwner||keys.some(key=>permissionSet.has(key));
