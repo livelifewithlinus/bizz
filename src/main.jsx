@@ -170,7 +170,7 @@ function App(){
   },[user,activeWorkspaceId,access,tab]);
   useEffect(()=>{
     if(!supabaseConfigured||!user||!activeWorkspaceId||!access||access.status!=="active")return;
-    const deepLinkedStaff=window.location.pathname.replace(/\\/+$/,"")==="/staff",deepLinkedApprovals=window.location.pathname.replace(/\\/+$/,"")==="/daily-approvals";
+    const deepLinkedStaff=window.location.pathname==="/staff"||window.location.pathname==="/staff/",deepLinkedApprovals=window.location.pathname==="/daily-approvals"||window.location.pathname==="/daily-approvals/";
     setTab(deepLinkedStaff&&isOwner?"Staff":deepLinkedApprovals&&isOwner?"Daily approvals":defaultScreen(access));
   },[user?.id,activeWorkspaceId,access,isOwner]);
   useEffect(()=>{
