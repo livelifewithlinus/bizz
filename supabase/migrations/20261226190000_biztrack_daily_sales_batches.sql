@@ -162,6 +162,8 @@ begin
   if not found then raise exception 'Save the reconciliation before approving this batch'; end if;
   v_data:=biztrack.get_daily_sales_batch(p_business,p_date);
   v_cash:=(v_data->>'cash_sales')::numeric; v_mpesa:=(v_data->>'mpesa_sales')::numeric;
+  if coalesce((v_data->>'sales_count')::integer,0)=0 then raise exception 'There are no sales to approve for this business date'; end if;
+  if coalesce((v_data->>'unclassified_sales')::numeric,0)>0 then raise exception 'Every sale must have Cash or M-Pesa recorded before approval'; end if;
   if (v_batch.actual_cash is null or v_batch.verified_mpesa is null) then raise exception 'Cash and M-Pesa reconciliation are required'; end if;
   if v_batch.actual_cash<>v_cash or v_batch.verified_mpesa<>v_mpesa
     then if length(trim(coalesce(v_batch.reconciliation_notes,'')))<3 then raise exception 'Explain discrepancies before approval'; end if;
@@ -224,6 +226,7 @@ drop trigger if exists sales_flag_approved_daily_batch_changed on biztrack.sales
 create trigger sales_flag_approved_daily_batch_changed
 after insert or update of status,occurred_at,total_amount on biztrack.sales
 for each row execute function biztrack_private.flag_approved_daily_batch_changed();
+revoke all on function biztrack_private.flag_approved_daily_batch_changed() from public,anon,authenticated;
 
 revoke all on function biztrack.get_daily_sales_batch(uuid,date),
   biztrack.save_daily_sales_reconciliation(uuid,date,numeric,numeric,text),
