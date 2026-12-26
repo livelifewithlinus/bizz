@@ -12,7 +12,7 @@ export default function DailySalesBatches({businessId,currency="KES"}){
  const [saving,setSaving]=useState(false),[actualCash,setActualCash]=useState(""),[verifiedMpesa,setVerifiedMpesa]=useState(""),[reconciliationSaved,setReconciliationSaved]=useState(false);
  const [notes,setNotes]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[query,setQuery]=useState("");
  const [online,setOnline]=useState(()=>typeof navigator==="undefined"||navigator.onLine);
- useEffect(()=>{const up=()=>setOnline(true),down=()=>setOnline(false);window.addEventListener("online",up);window.addEventListener("offline",down);return()=>{window.removeEventListener("online",up);window.removeEventListener("offline",down)},[]);
+ useEffect(()=>{const up=()=>setOnline(true),down=()=>setOnline(false);window.addEventListener("online",up);window.addEventListener("offline",down);return()=>{window.removeEventListener("online",up);window.removeEventListener("offline",down)}},[]);
  const load=useCallback(async()=>{
   if(!businessId||!supabaseConfigured){setBatch(null);setLoading(false);return}
   setLoading(true);setError("");
