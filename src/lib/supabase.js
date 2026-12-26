@@ -1,7 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 
-const url = import.meta.env.VITE_SUPABASE_URL;
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const url = import.meta.env.VITE_SUPABASE_URL || import.meta.env.NEXT_PUBLIC_SUPABASE_URL;
+const key =
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 export const supabaseConfigured = Boolean(url && key);
 export const supabase = supabaseConfigured
@@ -10,6 +13,18 @@ export const supabase = supabaseConfigured
       db: { schema: "biztrack" },
     })
   : null;
+
+const FALLBACK_APP_URL = "https://bizz-green.vercel.app";
+const PREVIEW_ORIGIN = /\.v0\.(app|build)$|\.vusercontent\.net$|\.vercel\.run$|^bizz(?:-git)?-[a-z0-9]+-livelifewithlinus-projects\.vercel\.app$/i;
+
+// Email links must point at the live app, never at a preview or local origin.
+export function appOrigin() {
+  const configured = import.meta.env.VITE_APP_URL;
+  if (configured) return configured.replace(/\/+$/, "");
+  const { hostname, origin } = window.location;
+  const preview = hostname === "localhost" || hostname === "127.0.0.1" || PREVIEW_ORIGIN.test(hostname);
+  return preview ? FALLBACK_APP_URL : origin;
+}
 
 export const biztrackDb = () => {
   if (!supabase) throw new Error("Cloud sync is not configured. Add the BizTrack Supabase environment variables.");
@@ -37,6 +52,18 @@ export async function getMyWorkspaces() {
   return data ?? [];
 }
 
+export async function getMyWorkspaceAccess(businessId) {
+  const { data, error } = await biztrackDb().rpc("my_workspace_access", { p_business: businessId });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return {
+    isOwner: Boolean(row?.is_owner),
+    status: row?.membership_status || "none",
+    roleNames: row?.role_names || [],
+    permissions: row?.permissions || [],
+  };
+}
+
 export async function signIn(email, password) {
   const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
   if (error) throw error;
@@ -54,7 +81,7 @@ export async function sendStaffLoginLink(email) {
   const { error } = await supabase.auth.signInWithOtp({
     email: normalizedEmail,
     options: {
-      emailRedirectTo: window.location.origin,
+      emailRedirectTo: appOrigin(),
       shouldCreateUser: false,
     },
   });
@@ -65,7 +92,7 @@ export async function signUp(email, password, fullName) {
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { data: { full_name: fullName }, emailRedirectTo: window.location.href },
+    options: { data: { full_name: fullName }, emailRedirectTo: appOrigin() },
   });
   if (error) throw error;
   return data;
@@ -91,7 +118,7 @@ export async function createEmployeeInvitation(businessId, email, roleId) {
     p_ttl: "7 days",
   });
   if (error) throw error;
-  const inviteUrl = `${window.location.origin}/?invite=${token}`;
+  const inviteUrl = `${appOrigin()}/?invite=${token}`;
   const { error: emailError } = await supabase.auth.signInWithOtp({
     email: normalizedEmail,
     options: {
@@ -103,7 +130,7 @@ export async function createEmployeeInvitation(businessId, email, roleId) {
     await biztrackDb().rpc("revoke_invitation", { p_invitation: invitationId });
     throw emailError;
   }
-  return { id: invitationId, email: normalizedEmail };
+  return { id: invitationId, email: normalizedEmail, inviteUrl };
 }
 
 export async function acceptEmployeeInvitation(token) {
@@ -114,3 +141,86 @@ export async function acceptEmployeeInvitation(token) {
   return data;
 }
 
+export async function getWorkspaceTeam(businessId, ownerView = true) {
+  const db = biztrackDb();
+  const rolesQuery = db.from("roles").select("id,name,is_archived,is_core,is_default").eq("business_id", businessId).eq("is_archived", false).order("name");
+  if (!ownerView) {
+    const [{ data: teamRows, error: teamError }, { data: roles, error: rolesError }] = await Promise.all([
+      db.rpc("list_workspace_team", { p_business: businessId }),
+      rolesQuery,
+    ]);
+    if (teamError) throw teamError;
+    if (rolesError) throw rolesError;
+    return {
+      members: (teamRows || []).map(row => ({
+        id: row.membership_id, user_id: row.user_id, status: row.status, joined_at: row.joined_at,
+        profile: { full_name: row.full_name },
+        role: { name: row.role_names?.[0] || "" },
+        roleNames: row.role_names || [], roleIds: [], canReadAll: false,
+      })),
+      roles: sortRoles(roles || []),
+    };
+  }
+  const [{ data: memberships, error: membershipError }, { data: roles, error: rolesError }] = await Promise.all([
+    db.from("memberships").select("id,user_id,role_id,status,joined_at").eq("business_id", businessId).order("joined_at", { ascending: true }),
+    rolesQuery,
+  ]);
+  if (membershipError) throw membershipError;
+  if (rolesError) throw rolesError;
+  const ids = (memberships || []).map(m => m.user_id);
+  const membershipIds = (memberships || []).map(m => m.id);
+  const [{ data: profiles, error: profilesError }, { data: overrides, error: overridesError }, { data: permissions, error: permissionsError }] = await Promise.all([
+    ids.length ? db.from("profiles").select("id,full_name").in("id", ids) : Promise.resolve({ data: [], error: null }),
+    membershipIds.length ? db.from("member_permissions").select("membership_id,permission_id,granted").in("membership_id", membershipIds) : Promise.resolve({ data: [], error: null }),
+    db.from("permissions").select("id,permission_key"),
+  ]);
+  if (profilesError) throw profilesError;
+  if (overridesError) throw overridesError;
+  if (permissionsError) throw permissionsError;
+  const profileMap = new Map((profiles || []).map(p => [p.id, p]));
+  const roleMap = new Map((roles || []).map(r => [r.id, r]));
+  const permissionMap = new Map((permissions || []).map(p => [p.id, p.permission_key]));
+  const overrideMap = new Map((overrides || []).map(p => [p.membership_id + ":" + permissionMap.get(p.permission_id), p.granted]));
+  const { data: memberRoleLinks, error: memberRoleError } = membershipIds.length
+    ? await db.from("member_roles").select("membership_id,role_id").in("membership_id", membershipIds)
+    : { data: [], error: null };
+  if (memberRoleError) throw memberRoleError;
+  const memberRoleMap = new Map();
+  for (const link of memberRoleLinks || []) {
+    const current = memberRoleMap.get(link.membership_id) || [];
+    current.push(link.role_id);
+    memberRoleMap.set(link.membership_id, current);
+  }
+  return {
+    members: (memberships || []).map(m => {
+      const assignedIds = memberRoleMap.get(m.id) || [m.role_id];
+      return { ...m, profile: profileMap.get(m.user_id), role: roleMap.get(m.role_id),
+        roleNames: assignedIds.map(id => roleMap.get(id)?.name).filter(Boolean),
+        roleIds: assignedIds, canReadAll: overrideMap.get(m.id + ":entries.read_all") === true };
+    }),
+    roles: sortRoles(roles || []),
+  };
+}
+
+function sortRoles(roles) {
+  return [...roles].sort((a,b) => (Number(b.is_core) - Number(a.is_core)) || a.name.localeCompare(b.name));
+}
+
+export async function setEmployeeStatus(businessId, membershipId, status) {
+  const { error } = await biztrackDb().rpc("set_member_status", {
+    p_business: businessId,
+    p_membership: membershipId,
+    p_status: status,
+  });
+  if (error) throw error;
+}
+
+export async function setEmployeePermission(businessId, membershipId, permission, granted) {
+  const { error } = await biztrackDb().rpc("set_member_permission", {
+    p_business: businessId,
+    p_membership: membershipId,
+    p_permission: permission,
+    p_granted: granted,
+  });
+  if (error) throw error;
+}

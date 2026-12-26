@@ -32,6 +32,9 @@
 .invite-link div{display:grid;gap:5px;min-width:0}
 .invite-link small{color:#718078}
 .invite-link code{overflow-wrap:anywhere;color:#23583b;font-size:12px}
+.invite-link-actions{display:flex;align-items:center;gap:8px;margin-top:4px}
+.invite-link-actions input{flex:1;min-width:0;padding:7px 9px;border:1px solid #cfe4d5;border-radius:8px;background:#fff;color:#23583b;font-size:12px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .team-list{display:grid;gap:0}
 .team-member{display:flex;align-items:center;gap:9px;padding:13px 0;border-top:1px solid var(--line,#e5ebe6)}
 .team-member-info{display:grid;gap:4px;flex:1;min-width:0}
