@@ -97,3 +97,20 @@ Local mode has no accounts, so local employees do not sign in and permissions ar
 
 - The Owner's payment accountability view is not a percentage dashboard. Selecting **M-Pesa** or **Cash** opens the individual sales recorded under that method for the selected date range, including timestamp, sale reference, product quantities and amount. The displayed total is the sum of those recorded sales, for manual comparison against the real M-Pesa account or cash on hand.
 - No M-Pesa API, Daraja integration, STK push, automated payment collection, transaction verification or bank reconciliation is part of this workflow. The salesperson manually selects the method after receiving payment; BizTrack records that declaration only.
+
+## Role-aware sign-in and workspace screens
+
+- Each signed-in account resolves its own workspace access through `biztrack.my_workspace_access(p_business)` (migration `20261226100000_biztrack_my_workspace_access.sql`). The function returns the Owner flag, membership status, assigned role names and the combined effective permission keys (role grants plus individual allow/deny overrides). It only ever describes the calling account; it is executable by `authenticated` only.
+- Invited members sign in with the passwordless email link sent by the Owner's invitation. The invitation binds their email, workspace and role; on first sign-in the membership is activated with that role and the workspace opens with the screens that role allows.
+- The sidebar, mobile navigation and landing screen are derived from those effective permissions instead of a fixed employee layout:
+  - **Inventory / Sales Counter** — sales, product and inventory permissions. Employees with any sales permission see it labelled **Sales Counter**.
+  - **Entries** — entry and expense read/create permissions.
+  - **Forms** — `forms.submit`.
+  - **Reports** — `reports.read` or any of `reports.revenue.read`, `reports.costs.read`, `reports.profit.read`. Each revenue, cost and profit figure is shown only when its own permission is held.
+  - **Overview** — `entries.read_all`.
+  - **Staff** — `staff.invite`, `staff.suspend`, `staff.manage` or `members.manage`.
+- The Sales Counter adapts to the role: recording sales requires `sales.create`, the product catalogue form requires `products.create`, product costs and pending profit estimates require `reports.costs.read`, reversing a sale requires `sales.reverse`, and sales history/analytics respect `sales.read_own`, `sales.read_all` and the report permissions. The database RPCs remain the enforcement point; the UI only reflects them.
+- The profile card shows the member's assigned role names (for example `Cashier` or `Accountant + Stock Clerk`) rather than a generic employee label.
+- A suspended member sees an access-suspended screen and cannot enter the workspace. Reactivating the membership restores their role-based screens.
+- Delegated staff managers (roles holding `staff.invite` or `staff.suspend`/`staff.manage`) can open Staff to invite eligible roles and suspend/reactivate members. Role creation, permission editing, role assignment and individual permission overrides remain Owner-only, and the SQL/RPC rules still cap invitations to roles no broader than the manager's own access.
+- Access is resolved from the database on each page load and workspace switch, so role and permission changes made by the Owner apply the next time the member's app loads. The database continues to evaluate every request against the current membership state.

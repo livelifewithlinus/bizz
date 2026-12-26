@@ -1,7 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 
-const url = import.meta.env.VITE_SUPABASE_URL;
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const url = import.meta.env.VITE_SUPABASE_URL || import.meta.env.NEXT_PUBLIC_SUPABASE_URL;
+const key =
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 export const supabaseConfigured = Boolean(url && key);
 export const supabase = supabaseConfigured
@@ -35,6 +38,18 @@ export async function getMyWorkspaces() {
     .order("created_at", { ascending: true });
   if (error) throw error;
   return data ?? [];
+}
+
+export async function getMyWorkspaceAccess(businessId) {
+  const { data, error } = await biztrackDb().rpc("my_workspace_access", { p_business: businessId });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return {
+    isOwner: Boolean(row?.is_owner),
+    status: row?.membership_status || "none",
+    roleNames: row?.role_names || [],
+    permissions: row?.permissions || [],
+  };
 }
 
 export async function signIn(email, password) {
@@ -114,11 +129,29 @@ export async function acceptEmployeeInvitation(token) {
   return data;
 }
 
-export async function getWorkspaceTeam(businessId) {
+export async function getWorkspaceTeam(businessId, ownerView = true) {
   const db = biztrackDb();
+  const rolesQuery = db.from("roles").select("id,name,is_archived,is_core,is_default").eq("business_id", businessId).eq("is_archived", false).order("name");
+  if (!ownerView) {
+    const [{ data: teamRows, error: teamError }, { data: roles, error: rolesError }] = await Promise.all([
+      db.rpc("list_workspace_team", { p_business: businessId }),
+      rolesQuery,
+    ]);
+    if (teamError) throw teamError;
+    if (rolesError) throw rolesError;
+    return {
+      members: (teamRows || []).map(row => ({
+        id: row.membership_id, user_id: row.user_id, status: row.status, joined_at: row.joined_at,
+        profile: { full_name: row.full_name },
+        role: { name: row.role_names?.[0] || "" },
+        roleNames: row.role_names || [], roleIds: [], canReadAll: false,
+      })),
+      roles: sortRoles(roles || []),
+    };
+  }
   const [{ data: memberships, error: membershipError }, { data: roles, error: rolesError }] = await Promise.all([
     db.from("memberships").select("id,user_id,role_id,status,joined_at").eq("business_id", businessId).order("joined_at", { ascending: true }),
-    db.from("roles").select("id,name,is_archived,is_core,is_default").eq("business_id", businessId).eq("is_archived", false).order("name"),
+    rolesQuery,
   ]);
   if (membershipError) throw membershipError;
   if (rolesError) throw rolesError;
@@ -153,8 +186,12 @@ export async function getWorkspaceTeam(businessId) {
         roleNames: assignedIds.map(id => roleMap.get(id)?.name).filter(Boolean),
         roleIds: assignedIds, canReadAll: overrideMap.get(m.id + ":entries.read_all") === true };
     }),
-    roles: (roles || []).sort((a,b) => (Number(b.is_core) - Number(a.is_core)) || a.name.localeCompare(b.name)),
+    roles: sortRoles(roles || []),
   };
+}
+
+function sortRoles(roles) {
+  return [...roles].sort((a,b) => (Number(b.is_core) - Number(a.is_core)) || a.name.localeCompare(b.name));
 }
 
 export async function setEmployeeStatus(businessId, membershipId, status) {
