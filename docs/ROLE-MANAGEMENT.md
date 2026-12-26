@@ -57,13 +57,34 @@ Product cost prices and gross profit stay hidden from employees unless they hold
 
 ## `/staff` interface
 
-The Staff page is owner-only and contains the employee directory, invitations, status controls, role assignment, custom role creation, permission editor (grouped from the database catalogue), duplicate/archive actions, individual overrides and audit history. All writes go through owner-checked database RPCs; direct table writes are not granted.
+The Staff page is owner-only and routes all access management through one roles console with four tabs:
+
+1. **Dashboard** — the roles overview described below.
+2. **Roles** — role list, permission editor (grouped from the database catalogue), create, duplicate, rename and archive.
+3. **Employee assignments** — the staff roster, invitations and per-employee role assignment and overrides.
+4. **Audit history** — the recorded access changes.
+
+The console is the single source of truth for the Staff page: the owner card, member list, invitations, suspend/reactivate/remove, role assignment and overrides all live in the console and share one loaded snapshot, so counts and lists never disagree between sections. All writes go through owner-checked database RPCs; direct table writes are not granted.
+
+## Roles dashboard
+
+The Dashboard tab (`src/RolesDashboard.jsx`, model in `src/lib/rolesDashboard.js`) summarises the workspace's access state from the same snapshot the rest of the console edits:
+
+- **Access overview** — active staff out of total (with suspensions), workspace roles (core + custom), individual overrides (allow/deny counts) and pending invitations (including those expiring within 48 hours). Each tile opens the matching section.
+- **Roles at a glance** — one card per role showing its kind (Owner, core, custom), granted permission count, assigned employees and quick actions: open the role in the permission editor, or jump to the employees holding it.
+- **Needs attention** — access gaps with a direct link to fix them: suspended employees, custom roles with no permissions, custom roles nobody holds, employees with explicit denials, and invitations expiring within 48 hours.
+- **Recent access changes** — the latest role and staff edits with a link to the full audit history.
+- **Permission coverage** — a matrix of permission areas against roles. Each cell shows how many permissions in that area a role grants and opens the role editor when selected. The Owner column always shows every permission.
+
+The cloud console mirrors the derived Owner role (`is_owner`, id `core-owner`) so local and cloud modes list the same role set. Duplicating the Owner role in the cloud calls `create_role` with the full permission catalogue because ownership is not a stored role row. Navigating from the dashboard carries context into the other tabs: selecting a role opens it in the Roles tab, and selecting staff actions filters the Employee assignments list (by role, status or overrides) with a clearable filter chip.
 
 ### Local-first mode
 
 When the app runs without cloud sync (`VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` absent), `/staff` renders the same roles console against a local store (`src/lib/localRoles.js`, persisted in the browser under `biztrack.localRoles.v1`). It mirrors the Phase 4 contract: the Owner / Salesperson / Developer core role catalogue, the full permission catalogue with Salesperson defaults, custom role create/rename/duplicate/archive with reserved-name and in-use guards, a local staff roster with multi-role assignment, suspend/reactivate/remove, per-permission allow/deny overrides and an access audit trail. Owner authority is read-only and always includes every permission.
 
 Local mode has no accounts, so local employees do not sign in and permissions are not server-enforced; the console states this on the page. Role and staff data created locally stays on that device and is not uploaded when a cloud workspace is later connected.
+
+`tests/rolesDashboard.test.js` covers the dashboard model: fresh-workspace coverage counts, role and staff summaries, attention rules, expiring invitations and audit event descriptions.
 
 ## Migration and verification notes
 
