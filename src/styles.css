@@ -80,3 +80,9 @@
 .payment-ledger-list article>strong{font-size:12px;color:#214a32;white-space:nowrap}
 .payment-ledger .payment-report-note,.payment-ledger .payment-report-error,.payment-ledger .payment-report-footnote{margin:12px 14px}
 @media(max-width:700px){.payment-report-grid{grid-template-columns:1fr 1fr}.payment-ledger-heading{align-items:flex-start}.payment-ledger-heading>strong{font-size:14px}}
+
+/* Account sign-out action remains reachable on desktop and mobile. */
+.topbar-signout{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:0 11px;border:1px solid #e3e9e3;border-radius:8px;background:#fff;color:#526258;font-size:10px;font-weight:700}
+.topbar-signout:hover{border-color:#b8cbbd;color:#1d6848;background:#f7faf7}
+.topbar-signout:disabled,.profile .icon-btn:disabled{opacity:.55;cursor:wait}
+@media(max-width:700px){.topbar-signout{min-height:32px;padding:0 9px;font-size:9px}.top-actions{gap:8px}}
