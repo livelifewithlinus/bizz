@@ -177,7 +177,7 @@ create or replace function biztrack.list_product_sales_by_payment(
 )
 language plpgsql stable security definer
 set search_path=pg_catalog,biztrack,biztrack_private,auth
-as $
+as $$
 declare v_timezone text;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
@@ -218,7 +218,7 @@ begin
   order by s.occurred_at desc
   limit p_limit;
 end
-$;
+$$;
 
 revoke all on function biztrack.list_product_sales_by_payment(uuid,text,date,date,integer) from public,anon;
 grant execute on function biztrack.list_product_sales_by_payment(uuid,text,date,date,integer) to authenticated;
