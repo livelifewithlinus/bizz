@@ -12,7 +12,7 @@ async function put(storeName,row){const db=await openDb();return new Promise((re
 async function remove(storeName,id){const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(storeName,"readwrite");tx.objectStore(storeName).delete(id);tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)};});}
 function isNetworkError(error){return !navigator.onLine||/network|fetch|timeout|offline|connection/i.test(error?.message||"");}
 
-export default function ProductSales({businessId,userId,currency="KES",inventoryEnabled=false,isOwner=false,permissions=[],onEnableInventory}){
+export default function ProductSales({businessId,userId,currency="KES",inventoryEnabled=false,isOwner=false,permissions=[],onEnableInventory,onOpenPos}){
  const [products,setProducts]=useState([]),[sales,setSales]=useState([]),[outbox,setOutbox]=useState([]);
  const [online,setOnline]=useState(navigator.onLine),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const [name,setName]=useState(""),[sku,setSku]=useState(""),[unit,setUnit]=useState("item"),[price,setPrice]=useState(""),[cost,setCost]=useState(""),[stock,setStock]=useState("0");
@@ -20,7 +20,8 @@ export default function ProductSales({businessId,userId,currency="KES",inventory
  const [selectedProduct,setSelectedProduct]=useState(null),[quantityDraft,setQuantityDraft]=useState(""),[paymentMethod,setPaymentMethod]=useState("");
  const [from,setFrom]=useState(new Date(Date.now()-6*86400000).toLocaleDateString("en-CA"));
  const [to,setTo]=useState(new Date().toLocaleDateString("en-CA"));
- const [analytics,setAnalytics]=useState(null),[paymentAnalytics,setPaymentAnalytics]=useState(null),[reversingId,setReversingId]=useState("");\n const [completedSale,setCompletedSale]=useState(null);
+ const [analytics,setAnalytics]=useState(null),[paymentAnalytics,setPaymentAnalytics]=useState(null),[reversingId,setReversingId]=useState("");
+ const [completedSale,setCompletedSale]=useState(null);
  const permissionKey=(permissions||[]).join("|");
  const permissionSet=useMemo(()=>new Set(permissions||[]),[permissionKey]);
  const can=(...keys)=>isOwner||keys.some(key=>permissionSet.has(key));
@@ -92,7 +93,7 @@ export default function ProductSales({businessId,userId,currency="KES",inventory
  if(completedSale)return <div className="pos-success-shell"><section className="pos-success-card"><div className="pos-success-mark"><CheckCircle2 size={34}/></div><span className="ps-eyebrow">BIZTRACK POS</span><h1>Sale recorded!</h1><p>Your transaction has been saved {completedSale.syncStatus==="pending"?"and is synchronising.":"on this device."}</p><div className="pos-receipt"><small>SALE REFERENCE</small><strong>{completedSale.id.slice(0,8).toUpperCase()}</strong><div><span>Amount</span><b>{money(completedSale.total,currency)}</b></div><div><span>Payment</span><b>{completedSale.paymentMethod==="mpesa"?"M-Pesa":"Cash"}</b></div><div><span>Recorded</span><b>{new Date(completedSale.createdAt).toLocaleString("en-KE")}</b></div></div><button className="primary pos-next-sale" onClick={()=>setCompletedSale(null)}>Start next sale</button></section></div>;
  if(!inventoryEnabled)return <div className="ps-wrap"><div className="ps-heading"><div><div className="ps-eyebrow">PRODUCTS & SALES</div><h1>Sales centre</h1><p>Enable the optional inventory module to register products and record product-based sales.</p></div></div><section className="ps-card">{isOwner?<><h2>Inventory is switched off</h2><p>Turn it on in this workspace to use the product catalogue, sales capture and stock tracking.</p><button className="primary" onClick={onEnableInventory}>Enable inventory</button></>:<p>Ask the workspace owner to enable inventory.</p>}</section></div>;
  return <div className="ps-wrap">
-  <div className="ps-heading"><div><div className="ps-eyebrow">PRODUCTS & SALES</div><h1>Sales centre</h1><p>Register products once. Record every sale, online or offline.</p></div><span className={online?"ps-status":"ps-status offline"}>{online?<Wifi size={14}/>:<WifiOff size={14}/>} {online?"Online":"Offline — changes queued"}</span></div>
+  <div className="ps-heading"><div><div className="ps-eyebrow">PRODUCTS & SALES</div><h1>Sales centre</h1><p>Register products once. Record every sale, online or offline.</p></div>{canSell&&onOpenPos&&<button type="button" className="primary ps-open-pos" onClick={onOpenPos}><ShoppingCart size={15}/> Open Point of Sale</button>}<span className={online?"ps-status":"ps-status offline"}>{online?<Wifi size={14}/>:<WifiOff size={14}/>} {online?"Online":"Offline — changes queued"}</span></div>
   <div className="ps-syncbar"><span>{pendingCount} pending · {failedCount} failed</span><button type="button" onClick={sync} disabled={!online||busy}><RefreshCw size={14}/> {busy?"Syncing…":"Sync now"}</button>{failedCount>0&&<button type="button" onClick={retryFailed}>Retry failed</button>}</div>
   {message&&<div className="ps-message" role="status"><AlertCircle size={15}/>{message}</div>}
   <div className="ps-stats"><div><span>Pending revenue (this device)</span><strong>{money(localRevenue,currency)}</strong></div>{canSeeCosts&&<div><span>Pending gross profit estimate</span><strong>{localProfit==null?"—":money(localProfit,currency)}</strong></div>}<div><span>Pending sales</span><strong>{queuedSales.length}</strong></div></div>
