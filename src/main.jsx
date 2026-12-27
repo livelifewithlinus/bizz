@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, BriefcaseBusiness, CalendarDays, Check, ChevronDown, CircleHelp, Download, FilePlus2, Filter, LayoutDashboard, Menu, MoreHorizontal, Plus, Search, Settings, ShieldCheck, ShoppingBag, Sparkles, TrendingUp, Users, Wallet, Wifi, WifiOff, X } from "lucide-react";
+import { Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, BriefcaseBusiness, CalendarDays, Check, ChevronDown, CircleHelp, Download, FilePlus2, Filter, LayoutDashboard, LogOut, Menu, MoreHorizontal, Plus, Search, Settings, ShieldCheck, ShoppingBag, Sparkles, TrendingUp, Users, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import "./styles.css";
 import ProductSales from "./ProductSales.jsx";
 import PaymentMethodReport from "./PaymentMethodReport.jsx";
@@ -30,6 +30,7 @@ function App(){
   const [inventory,setInventory] = useState(localStorage.getItem("biztrack.inventory")==="true");
   const [authReady,setAuthReady] = useState(!supabaseConfigured);
   const [user,setUser] = useState(null);
+  const [signingOut,setSigningOut] = useState(false);
   const [authMode,setAuthMode] = useState("owner");
   const [staffLinkSent,setStaffLinkSent] = useState(false);
   const [authEmail,setAuthEmail] = useState("");
@@ -142,7 +143,32 @@ function App(){
   async function submitAuth(e){e.preventDefault();setAuthError("");try{const result=await signIn(authEmail,authPassword);setUser(result.user)}catch(error){setAuthError(error.message||"Authentication failed")}}
   async function requestStaffLoginLink(e){e.preventDefault();setAuthError("");setStaffLinkSent(false);try{await sendStaffLoginLink(authEmail);setStaffLinkSent(true)}catch(error){setAuthError(error.message||"Login link could not be sent")}}
   async function makeWorkspace(e){e.preventDefault();setAuthError("");try{const id=await createWorkspace(newBusinessName,currency);const rows=await getMyWorkspaces();setWorkspaces(rows);setActiveWorkspaceId(id);setBusiness(newBusinessName);localStorage.setItem("biztrack.activeWorkspace",id)}catch(error){setAuthError(error.message||"Could not create workspace")}}
-  async function signOut(){await supabase.auth.signOut();setUser(null);setActiveWorkspaceId("");setWorkspaces([]);setQueueItems([]);setAccess(null);setAccessWorkspaceId("");setAccessError("");setWorkspacesReady(false)}
+  async function signOut(){
+    if(signingOut)return;
+    setSigningOut(true);
+    setAuthError("");
+    try{
+      const {error}=await supabase.auth.signOut();
+      if(error)throw error;
+      setUser(null);
+      setActiveWorkspaceId("");
+      setWorkspaces([]);
+      setQueueItems([]);
+      setEntries([]);
+      setAccess(null);
+      setAccessWorkspaceId("");
+      setAccessError("");
+      setWorkspacesReady(false);
+      setAuthPassword("");
+      setAuthEmail("");
+      setInvitePending(false);
+      localStorage.removeItem("biztrack.activeWorkspace");
+    }catch(error){
+      setAuthError(error.message||"Could not sign out. Please try again.");
+    }finally{
+      setSigningOut(false);
+    }
+  }
   async function retryEntry(item){setAuthError("");try{await retryQueuedEntry(item.mutationId,user.id);await syncQueuedEntries(supabase,activeWorkspaceId,user.id);const current=await getQueuedEntries(user.id);setQueueItems(current.filter(x=>x.businessId===activeWorkspaceId))}catch(error){setAuthError(error.message||"Entry could not be retried")}}
   async function toggleInventory(next){try{if(supabaseConfigured&&user&&activeWorkspaceId){const {error}=await biztrackDb().rpc("set_inventory_enabled",{p_business_id:activeWorkspaceId,p_enabled:next});if(error)throw error}setInventory(next)}catch(error){setAuthError(error.message||"Inventory setting could not be changed")}}
   const totalSales=entries.filter(x=>x.type==="sale").reduce((s,x)=>s+Number(x.amount),0);
@@ -212,9 +238,9 @@ function App(){
     <aside className="sidebar"><div className="brand"><div className="brandmark"><Activity size={21}/></div><div><b>BizTrack</b><small>BUSINESS, IN CONTROL.</small></div></div>
       <div className="workspace"><div className="workspace-icon"><BriefcaseBusiness size={17}/></div><div className="workspace-copy"><small>WORKSPACE</small>{supabaseConfigured?<select aria-label="Choose workspace" value={activeWorkspaceId} onChange={e=>{const w=workspaces.find(x=>x.id===e.target.value);setActiveWorkspaceId(e.target.value);localStorage.setItem("biztrack.activeWorkspace",e.target.value);if(w){setBusiness(w.name);setCurrency(w.currency_code||"KES")}}}>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select>:<b>{business}</b>}</div><ChevronDown size={15}/></div>
       <div className="nav-label">WORKSPACE</div><nav>{nav.map(([name,Icon])=><button key={name} className={tab===name?"nav-item active":"nav-item"} onClick={()=>setTab(name)}><Icon size={18}/><span>{navLabel(name)}</span>{name==="Inventory"&&inventory&&<i className="nav-dot"/>}</button>)}</nav>
-      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={17}/></div><b>Need a hand?</b><p>{isOwner?"Your business overview, without the busywork.":"Your assigned role, ready when you are."}</p>{hasScreen("Settings")&&<button onClick={()=>setTab("Settings")}>Explore settings <span>→</span></button>}</div><div className="profile"><div className="avatar">{user?.email?.[0]?.toUpperCase()||"Y"}</div><div><b>{user?.email||"Your workspace"}</b><small>{supabaseConfigured?roleLabel(access):"Local account"}</small></div>{supabaseConfigured?<button className="icon-btn" title="Sign out" onClick={signOut}><X size={16}/></button>:<MoreHorizontal size={18}/>}</div></div>
+      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={17}/></div><b>Need a hand?</b><p>{isOwner?"Your business overview, without the busywork.":"Your assigned role, ready when you are."}</p>{hasScreen("Settings")&&<button onClick={()=>setTab("Settings")}>Explore settings <span>→</span></button>}</div><div className="profile"><div className="avatar">{user?.email?.[0]?.toUpperCase()||"Y"}</div><div><b>{user?.email||"Your workspace"}</b><small>{supabaseConfigured?roleLabel(access):"Local account"}</small></div>{supabaseConfigured?<button className="icon-btn" title="Sign out" aria-label="Sign out" onClick={signOut} disabled={signingOut}><LogOut size={16}/></button>:<MoreHorizontal size={18}/>}</div></div>
     </aside>
-    <main className="main"><header className="topbar"><div className="crumb"><span>Workspace</span><span className="slash">/</span><b>{navLabel(tab)}</b></div><div className="top-actions"><div className={online?"connection":"connection offline"}>{online?<Wifi size={14}/>:<WifiOff size={14}/>}<span>{online?"Online":"Offline mode"}</span></div><button className="icon-btn" aria-label="Notifications"><Bell size={18}/></button><div className="avatar small-avatar">{user?.email?.[0]?.toUpperCase()||"Y"}</div></div></header>
+    <main className="main"><header className="topbar"><div className="crumb"><span>Workspace</span><span className="slash">/</span><b>{navLabel(tab)}</b></div><div className="top-actions"><div className={online?"connection":"connection offline"}>{online?<Wifi size={14}/>:<WifiOff size={14}/>}<span>{online?"Online":"Offline mode"}</span></div><button className="icon-btn" aria-label="Notifications"><Bell size={18}/></button><div className="avatar small-avatar">{user?.email?.[0]?.toUpperCase()||"Y"}</div><button type="button" className="topbar-signout" onClick={signOut} disabled={signingOut} aria-label="Sign out"><LogOut size={16}/><span>{signingOut?"Signing out…":"Sign out"}</span></button></div></header>
       <div className="content">
       {tab==="Overview"&&<><div className="welcome"><div><div className="eyebrow"><Sparkles size={13}/> YOUR BUSINESS AT A GLANCE</div><h1>Good business starts<br className="desktop-break"/> with a clear picture.</h1><p>Here’s what’s happening in {business.toLowerCase()}.</p></div>{can("entries.create")&&<button className="primary" onClick={()=>setModal(true)}><Plus size={17}/> Quick entry</button>}</div>
       <div className="stats">{showRevenue&&<Stat title="Total sales" value={fmt(totalSales)} note="All recorded sales" icon={ArrowUpRight} tone="green"/>}{showCosts&&<Stat title="Total expenses" value={fmt(totalExpenses)} note="All recorded expenses" icon={ArrowDownLeft} tone="orange"/>}{showProfit&&<Stat title="Net position" value={fmt(net)} note="Sales minus expenses" icon={Wallet} tone="dark"/>}<Stat title="Total entries" value={entries.length} note="Business activities logged" icon={Activity} tone="purple"/></div>
