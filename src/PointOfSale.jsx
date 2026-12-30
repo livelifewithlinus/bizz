@@ -7,7 +7,7 @@ import PosCheckout from "./pos/PosCheckout.jsx";
 import PosSuccess from "./pos/PosSuccess.jsx";
 import PosSyncPanel from "./pos/PosSyncPanel.jsx";
 import PosManagePanel from "./pos/PosManagePanel.jsx";
-import { supabase, supabaseConfigured, biztrackDb } from "./lib/supabase.js";
+import { supabase, supabaseConfigured, biztrackDb, uploadProductImage, removeProductImageByUrl } from "./lib/supabase.js";
 import { hasPermission, roleLabel } from "./lib/access.js";
 import {
   MAX_LINE_QUANTITY,
@@ -18,6 +18,7 @@ import {
   listLocalSales,
   makeSaleSnapshot,
   normalizePosProduct,
+  normalizeProductImageUrl,
   productCategoryLabel,
   queueLocalSale,
   readCachedProducts,
@@ -29,7 +30,28 @@ import {
 import "./pos.css";
 
 export default function PointOfSale(props) {
-  const { access, isOwner, onExit } = props;
+  const { access, isOwner, onExit, features } = props;
+  if (features?.pos === false) {
+    return (
+      <div className="pos-root pos-gate-root">
+        <div className="pos-gate-card">
+          <span className="pos-gate-icon" aria-hidden="true">
+            <ShieldAlert size={28} />
+          </span>
+          <div className="pos-eyebrow">BizTrack POS</div>
+          <h1>Point of Sale is switched off</h1>
+          <p>
+            The platform Developer has turned off Point of Sale in System Studio. Turn it back on there to restore the
+            till for every workspace.
+          </p>
+          <button type="button" className="pos-primary" onClick={onExit}>
+            <ArrowLeft size={17} aria-hidden="true" />
+            Back to workspace
+          </button>
+        </div>
+      </div>
+    );
+  }
   const allowed =
     isOwner ||
     (hasPermission(access, "sales.create") &&
@@ -58,8 +80,13 @@ export default function PointOfSale(props) {
   return <PosTerminal {...props} />;
 }
 
-function PosTerminal({ businessId, businessName, currency = "KES", user, access, isOwner, online, onExit, salespersonName }) {
+function PosTerminal({ businessId, businessName, currency = "KES", user, access, isOwner, online, onExit, salespersonName, branding, features }) {
   const localMode = !supabaseConfigured;
+  const appName = branding?.app_name || "BizTrack";
+  const brandTagline = branding?.tagline || "Point of sale";
+  const footerNote = branding?.pos_footer || "Sales are saved on this device first, then synced to your workspace.";
+  const allowMpesa = features?.mpesa !== false;
+  const paymentMethods = allowMpesa ? ["cash", "mpesa"] : ["cash"];
   const workspaceId = businessId || "local-preview";
   const userId = user?.id || "local";
   const displayCurrency = currency || "KES";
@@ -440,6 +467,7 @@ function PosTerminal({ businessId, businessName, currency = "KES", user, access,
   }
 
   function handleSelectMethod(method) {
+    if (!paymentMethods.includes(method)) return;
     setPaymentMethod(method);
     setCheckoutError("");
     if (method === "cash") setPaymentReference("");
@@ -450,8 +478,8 @@ function PosTerminal({ businessId, businessName, currency = "KES", user, access,
       setCheckoutError("Add at least one product before checking out.");
       return;
     }
-    if (!["cash", "mpesa"].includes(paymentMethod)) {
-      setCheckoutError("Choose Cash or M-Pesa to continue.");
+    if (!paymentMethods.includes(paymentMethod)) {
+      setCheckoutError(allowMpesa ? "Choose Cash or M-Pesa to continue." : "Choose Cash to continue.");
       return;
     }
     const reference = paymentReference.trim();
@@ -469,8 +497,8 @@ function PosTerminal({ businessId, businessName, currency = "KES", user, access,
       setCheckoutError("Your order is empty. Add a product before confirming.");
       return;
     }
-    if (!["cash", "mpesa"].includes(paymentMethod)) {
-      setCheckoutError("Choose Cash or M-Pesa before confirming.");
+    if (!paymentMethods.includes(paymentMethod)) {
+      setCheckoutError(allowMpesa ? "Choose Cash or M-Pesa before confirming." : "Choose Cash before confirming.");
       setCheckoutStep("payment");
       return;
     }
@@ -543,27 +571,55 @@ function PosTerminal({ businessId, businessName, currency = "KES", user, access,
     await runSync({ manual: true });
   }
 
-  async function saveProductSettings(productId, categoryValue, isAvailable) {
+  async function saveProductDetails(productId, draft) {
     if (!canManageCatalogue) throw new Error("Your role cannot change catalogue settings.");
-    if (!isOnline) throw new Error("Connect to the internet to change availability or categories.");
-    const cleanCategory = categoryValue.trim() || null;
-    const { data, error } = await biztrackDb().rpc("pos_update_product_settings", {
+    if (!isOnline) throw new Error("Connect to the internet to change products.");
+    const previous = products.find((product) => product.id === productId);
+    const cleanName = String(draft.name || "").trim();
+    const cleanPrice = Number(draft.price);
+    if (!cleanName) throw new Error("Enter a product name.");
+    if (!Number.isFinite(cleanPrice) || cleanPrice <= 0) throw new Error("Enter a selling price above zero.");
+    const cleanImage = normalizeProductImageUrl(draft.imageUrl);
+    const { data, error } = await biztrackDb().rpc("pos_save_product", {
       p_business: businessId,
       p_product: productId,
-      p_category: cleanCategory,
-      p_available: Boolean(isAvailable),
+      p_name: cleanName,
+      p_sku: String(draft.sku || "").trim() || null,
+      p_unit: String(draft.unit || "").trim() || "item",
+      p_category: String(draft.category || "").trim() || null,
+      p_selling_price: cleanPrice,
+      p_image_url: cleanImage,
+      p_available: Boolean(draft.isAvailable),
     });
     if (error) throw error;
-    const nextCategory = data?.category ?? cleanCategory;
-    const nextAvailable = data?.is_available ?? Boolean(isAvailable);
-    const updatedProducts = products.map((product) =>
-      product.id === productId ? { ...product, category: nextCategory, isAvailable: nextAvailable } : product
-    );
+    const nextProduct = normalizePosProduct({
+      ...previous,
+      id: productId,
+      name: data.name,
+      sku: data.sku,
+      unit: data.unit,
+      category: data.category,
+      selling_price: data.selling_price,
+      image_url: data.image_url,
+      is_available: data.is_available,
+      updated_at: data.updated_at,
+    });
+    const updatedProducts = products.map((product) => (product.id === productId ? nextProduct : product));
     setProducts(updatedProducts);
     replaceCachedProducts(businessId, updatedProducts).catch((cacheError) =>
       console.warn("[v0] POS catalogue cache update failed:", cacheError)
     );
-    return data;
+    // Replace, don't accumulate: drop the previous upload once the new picture is saved.
+    if (previous?.imageUrl && previous.imageUrl !== nextProduct.imageUrl) {
+      removeProductImageByUrl(previous.imageUrl).catch(() => {});
+    }
+    return nextProduct;
+  }
+
+  async function handleUploadProductImage(productId, file) {
+    if (!canManageCatalogue) throw new Error("Your role cannot change product pictures.");
+    if (!isOnline) throw new Error("Connect to the internet to upload pictures.");
+    return uploadProductImage(businessId, productId, file);
   }
 
   function handleRefreshCatalogue() {
@@ -596,6 +652,8 @@ function PosTerminal({ businessId, businessName, currency = "KES", user, access,
     <div className="pos-root">
       <PosHeader
         businessName={businessName}
+        appName={appName}
+        brandTagline={brandTagline}
         salespersonName={cashierName}
         roleLabel={localMode ? "Local preview" : roleLabel(access)}
         online={isOnline}
@@ -634,9 +692,9 @@ function PosTerminal({ businessId, businessName, currency = "KES", user, access,
             onClearFilters={handleClearFilters}
           />
           <footer className="pos-footnote">
-            <span>BizTrack POS</span>
+            <span>{appName} POS</span>
             <span aria-hidden="true">·</span>
-            <span>Sales are saved on this device first, then synced to your workspace.</span>
+            <span>{footerNote}</span>
           </footer>
         </main>
 
@@ -663,6 +721,7 @@ function PosTerminal({ businessId, businessName, currency = "KES", user, access,
         total={cartTotal}
         currency={displayCurrency}
         paymentMethod={paymentMethod}
+        allowMpesa={allowMpesa}
         onSelectMethod={handleSelectMethod}
         paymentReference={paymentReference}
         onReferenceChange={(value) => {
@@ -719,7 +778,9 @@ function PosTerminal({ businessId, businessName, currency = "KES", user, access,
           products={products}
           currency={displayCurrency}
           online={isOnline}
-          onSave={saveProductSettings}
+          canUpload={!localMode}
+          onSave={saveProductDetails}
+          onUploadImage={handleUploadProductImage}
         />
       )}
 

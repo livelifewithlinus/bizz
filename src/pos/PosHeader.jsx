@@ -3,6 +3,8 @@ import { Activity, ArrowLeft, Cloud, CloudOff, RefreshCw, ShoppingCart, Store, U
 
 export default function PosHeader({
   businessName,
+  appName = "BizTrack",
+  brandTagline = "Point of sale",
   salespersonName,
   roleLabel,
   online,
@@ -40,10 +42,10 @@ export default function PosHeader({
           </span>
           <div className="pos-brand-copy">
             <div className="pos-brand-line">
-              <b>BizTrack</b>
+              <b>{appName}</b>
               <span className="pos-chip">POS</span>
             </div>
-            <span className="pos-brand-tag">Point of sale</span>
+            <span className="pos-brand-tag">{brandTagline}</span>
           </div>
         </div>
 

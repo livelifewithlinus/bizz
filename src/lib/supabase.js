@@ -66,13 +66,95 @@ export async function getMyWorkspaceAccess(businessId) {
 
 export async function signIn(email, password) {
   const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
-  if (error) throw error;
-  const workspaces = await getMyWorkspaces();
-  if (workspaces.length && !workspaces.some(workspace => workspace.owner_id === data.user.id)) {
-    await supabase.auth.signOut();
-    throw new Error("This sign-in is reserved for the business Owner. Staff should use their emailed login link.");
+  if (error) {
+    // Never reveal whether an address exists; both cases are the same failure.
+    if (/invalid login credentials/i.test(error.message || "")) throw new Error("Incorrect email or password.");
+    throw error;
   }
   return data;
+}
+
+export async function getMyPlatformRole() {
+  const { data, error } = await biztrackDb().rpc("my_platform_role");
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : data ? [data] : [];
+  const active = rows.find(row => row.role_code === "DEVELOPER" && row.status === "active");
+  return active ? "DEVELOPER" : null;
+}
+
+export async function getSystemSettings() {
+  const { data, error } = await biztrackDb().rpc("get_system_settings");
+  if (error) throw error;
+  return data || {};
+}
+
+export async function saveSystemSettings(settings) {
+  const { data, error } = await biztrackDb().rpc("developer_save_system_settings", { p_settings: settings });
+  if (error) throw error;
+  return data || {};
+}
+
+export async function updateWorkspaceDetails(businessId, name, currencyCode) {
+  const { data, error } = await biztrackDb().rpc("update_workspace_details", {
+    p_business: businessId,
+    p_name: name,
+    p_currency: currencyCode,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function listDeveloperWorkspaces() {
+  const { data, error } = await biztrackDb().rpc("developer_list_workspaces");
+  if (error) throw error;
+  return data || [];
+}
+
+export async function developerUpdateWorkspace(businessId, name, currencyCode) {
+  const { data, error } = await biztrackDb().rpc("developer_update_workspace", {
+    p_business: businessId,
+    p_name: name,
+    p_currency: currencyCode,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export const PRODUCT_IMAGE_BUCKET = "product-images";
+export const PRODUCT_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+const PRODUCT_IMAGE_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+export function validateProductImage(file) {
+  if (!file) return "Choose a picture first.";
+  if (!PRODUCT_IMAGE_TYPES[file.type]) return "Use a JPG, PNG or WebP picture.";
+  if (file.size > PRODUCT_IMAGE_MAX_BYTES) return "Pictures must be 2 MB or smaller.";
+  return "";
+}
+
+export async function uploadProductImage(businessId, productId, file) {
+  const problem = validateProductImage(file);
+  if (problem) throw new Error(problem);
+  if (!supabaseConfigured) throw new Error("Connect the cloud workspace to upload product pictures.");
+  const extension = PRODUCT_IMAGE_TYPES[file.type];
+  const path = `${businessId}/${productId}-${Date.now()}.${extension}`;
+  const { error } = await supabase.storage.from(PRODUCT_IMAGE_BUCKET).upload(path, file, {
+    contentType: file.type,
+    cacheControl: "31536000",
+    upsert: false,
+  });
+  if (error) throw error;
+  const { data } = supabase.storage.from(PRODUCT_IMAGE_BUCKET).getPublicUrl(path);
+  return data.publicUrl;
+}
+
+export async function removeProductImageByUrl(url) {
+  if (!supabaseConfigured || !url) return;
+  const marker = `/storage/v1/object/public/${PRODUCT_IMAGE_BUCKET}/`;
+  const index = url.indexOf(marker);
+  if (index === -1) return;
+  const path = decodeURIComponent(url.slice(index + marker.length).split("?")[0]);
+  if (!path || path.includes("..")) return;
+  await supabase.storage.from(PRODUCT_IMAGE_BUCKET).remove([path]);
 }
 
 export async function sendStaffLoginLink(email) {

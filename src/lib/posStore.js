@@ -106,7 +106,16 @@ const CATEGORY_IMAGES = [
   },
 ];
 
+export function normalizeProductImageUrl(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return /^https:\/\/[^\s"<>]+$/.test(trimmed) ? trimmed : null;
+}
+
 export function productImageFor(product) {
+  // A picture uploaded by the Owner always wins over the category artwork.
+  const uploaded = normalizeProductImageUrl(product?.imageUrl ?? product?.image_url);
+  if (uploaded) return uploaded;
   const haystack = `${product?.category || ""} ${product?.name || ""}`.toLowerCase();
   for (const rule of CATEGORY_IMAGES) {
     if (rule.words.some((word) => haystack.includes(word))) return rule.image;
@@ -129,6 +138,7 @@ export function normalizePosProduct(row) {
     stock: Number.isFinite(stock) ? stock : null,
     isAvailable: row?.is_available !== undefined ? row.is_available !== false : row?.isAvailable !== false,
     isActive: row?.is_active !== undefined ? row.is_active !== false : row?.isActive !== false,
+    imageUrl: normalizeProductImageUrl(row?.image_url ?? row?.imageUrl),
     updatedAt: row?.updated_at || row?.updatedAt || null,
   };
 }
