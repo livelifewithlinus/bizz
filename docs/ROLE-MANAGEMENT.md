@@ -135,3 +135,33 @@ Local mode has no accounts, so local employees do not sign in and permissions ar
 - A suspended member sees an access-suspended screen and cannot enter the workspace. Reactivating the membership restores their role-based screens.
 - Delegated staff managers (roles holding `staff.invite` or `staff.suspend`/`staff.manage`) can open Staff to invite eligible roles and suspend/reactivate members. Role creation, permission editing, role assignment and individual permission overrides remain Owner-only, and the SQL/RPC rules still cap invitations to roles no broader than the manager's own access.
 - Access is resolved from the database on each page load and workspace switch, so role and permission changes made by the Owner apply the next time the member's app loads. The database continues to evaluate every request against the current membership state.
+
+## Product pictures, workspace details and the Developer System Studio
+
+Migration: `supabase/migrations/20261228120000_biztrack_product_images_and_system_studio.sql`.
+
+### Product pictures and catalogue editing (Owner / catalogue managers)
+
+- `biztrack.products.image_url` stores an optional https picture link. `pos_list_products` returns it and the POS card prefers the uploaded picture over the category artwork.
+- Pictures are uploaded to the public `product-images` Storage bucket under `<business_id>/<product_id>-<timestamp>.<ext>` (JPG, PNG or WebP, 2 MB maximum).
+- Storage policies call `biztrack_private.can_manage_catalogue_path()`: only the workspace Owner or an account holding `products.edit` / `inventory.manage` can create, replace or delete files inside that workspace's folder. Salespeople and Developers are rejected by row-level security.
+- `biztrack.pos_save_product` updates name, SKU, unit, category, selling price, picture and availability in one audited RPC. It re-checks the same permissions on the server. When a picture is replaced, the app removes the previous upload.
+- The POS Catalogue drawer exposes the picture uploader and the product fields to anyone who can manage the catalogue.
+
+### Owner workspace settings
+
+- Owners (or roles holding `settings.manage`) can edit the workspace name and display currency from Settings via `biztrack.update_workspace_details`. The RPC validates the name length and a currency allowlist and records `workspace.details_updated` in the audit log.
+
+### Developer System Studio
+
+- A signed-in account with an active platform DEVELOPER assignment (`my_platform_role`) lands in **System Studio** when it has no workspace membership.
+- **Appearance**: app name, POS tagline, POS footer note and the nine palette colours (`primary`, `primary_strong`, `sidebar`, `accent`, `canvas`, `surface`, `ink`, `muted`, `line`). Colours are previewed live as CSS custom properties (`--bt-*`) used by the app shell and the POS palette.
+- **Features**: Point of Sale and M-Pesa payment switches. Turning POS off blocks the till and hides its entry points; turning M-Pesa off leaves Cash only at checkout.
+- **Workspaces**: lists non-financial workspace details (name, currency, status, active member count) and lets the Developer correct the name or currency.
+- Appearance is stored in `biztrack.system_settings` (key `appearance`) and read through `get_system_settings()`, which is safe for signed-out screens so the sign-in page can use the configured brand. Writing requires `biztrack.developer_save_system_settings(jsonb)`, which enforces the DEVELOPER role, validates every field (strict `#RRGGBB`, length limits, boolean switches) and writes `biztrack_private.platform_audit_log`.
+- `developer_list_workspaces()` and `developer_update_workspace()` are DEVELOPER-only and never return financial data. Developer status still grants no workspace sales, expense, cost or employee access.
+
+### Sign-in
+
+- The password sign-in form serves Owner, Developer and Salesperson accounts. Staff login links remain available as a secondary option.
+- Platform accounts are created through the Supabase Admin API with confirmed email addresses; workspace roles are assigned by database rows (`memberships` + `member_roles`) and developer status by `biztrack.platform_assign_developer`.

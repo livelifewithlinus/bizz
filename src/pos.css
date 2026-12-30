@@ -1,17 +1,17 @@
 /* BizTrack POS — scoped design system. */
 .pos-root {
-  --pos-canvas: #f3f5f2;
-  --pos-surface: #ffffff;
-  --pos-ink: #13241c;
+  --pos-canvas: var(--bt-canvas, #f3f5f2);
+  --pos-surface: var(--bt-surface, #ffffff);
+  --pos-ink: var(--bt-ink, #13241c);
   --pos-ink-soft: #36483f;
-  --pos-muted: #5e6f66;
-  --pos-line: #e2e8e2;
+  --pos-muted: var(--bt-muted, #5e6f66);
+  --pos-line: var(--bt-line, #e2e8e2);
   --pos-line-strong: #cfd9d0;
-  --pos-green: #1d6848;
-  --pos-green-strong: #155239;
-  --pos-green-deep: #10251d;
+  --pos-green: var(--bt-primary, #1d6848);
+  --pos-green-strong: var(--bt-primary-strong, #155239);
+  --pos-green-deep: var(--bt-sidebar, #10251d);
   --pos-mint: #eaf2ec;
-  --pos-lime: #c6f36a;
+  --pos-lime: var(--bt-accent, #c6f36a);
   --pos-amber: #8a5608;
   --pos-amber-bg: #fff4df;
   --pos-red: #a13b2c;
@@ -2305,6 +2305,121 @@
   padding: 0 16px;
   border-radius: 11px;
   font-size: 14px;
+}
+
+.pos-manage-media {
+  width: 96px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.pos-manage-media .pos-manage-thumb {
+  width: 96px;
+  height: 96px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1px solid var(--pos-line);
+}
+
+.pos-picture-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--pos-line-strong);
+  border-radius: 9px;
+  background: var(--pos-surface);
+  color: var(--pos-green-strong);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+
+.pos-picture-btn:hover {
+  border-color: var(--pos-green);
+}
+
+.pos-picture-btn:focus-within {
+  outline: 3px solid rgba(29, 104, 72, 0.32);
+  outline-offset: 2px;
+}
+
+.pos-picture-btn.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pos-picture-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pos-red);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.pos-picture-remove:hover {
+  background: var(--pos-red-bg);
+}
+
+.pos-picture-remove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pos-manage-fields-wide {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+}
+
+.pos-manage-field-span {
+  grid-column: 1 / -1;
+}
+
+.pos-manage-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pos-manage-price-preview {
+  color: var(--pos-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+@media (max-width: 719px) {
+  .pos-manage-row {
+    flex-direction: column;
+  }
+
+  .pos-manage-media {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .pos-manage-media .pos-manage-thumb {
+    width: 64px;
+    height: 64px;
+  }
 }
 
 /* ----------------------------------------------------------------------- */

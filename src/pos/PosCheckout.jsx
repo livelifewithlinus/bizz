@@ -10,6 +10,7 @@ export default function PosCheckout({
   total,
   currency,
   paymentMethod,
+  allowMpesa = true,
   onSelectMethod,
   paymentReference,
   onReferenceChange,
@@ -131,26 +132,28 @@ export default function PosCheckout({
                   </span>
                 </label>
 
-                <label className={`pos-pay-option${isMpesa ? " is-selected" : ""}`}>
-                  <input
-                    type="radio"
-                    name="pos-payment-method"
-                    value="mpesa"
-                    checked={isMpesa}
-                    onChange={() => onSelectMethod("mpesa")}
-                    disabled={submitting}
-                  />
-                  <span className="pos-pay-icon" aria-hidden="true">
-                    <Smartphone size={23} />
-                  </span>
-                  <span className="pos-pay-copy">
-                    <b>M-Pesa</b>
-                    <small>Mobile money transfer</small>
-                  </span>
-                  <span className="pos-pay-check" aria-hidden="true">
-                    <Check size={15} strokeWidth={3} />
-                  </span>
-                </label>
+                {allowMpesa && (
+                  <label className={`pos-pay-option${isMpesa ? " is-selected" : ""}`}>
+                    <input
+                      type="radio"
+                      name="pos-payment-method"
+                      value="mpesa"
+                      checked={isMpesa}
+                      onChange={() => onSelectMethod("mpesa")}
+                      disabled={submitting}
+                    />
+                    <span className="pos-pay-icon" aria-hidden="true">
+                      <Smartphone size={23} />
+                    </span>
+                    <span className="pos-pay-copy">
+                      <b>M-Pesa</b>
+                      <small>Mobile money transfer</small>
+                    </span>
+                    <span className="pos-pay-check" aria-hidden="true">
+                      <Check size={15} strokeWidth={3} />
+                    </span>
+                  </label>
+                )}
               </div>
             </fieldset>
 
