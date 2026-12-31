@@ -288,6 +288,24 @@ function sortRoles(roles) {
   return [...roles].sort((a,b) => (Number(b.is_core) - Number(a.is_core)) || a.name.localeCompare(b.name));
 }
 
+export async function setStaffPassword(businessId, membershipId, password) {
+  if (!supabase) throw new Error("Cloud sync is not configured. Add the BizTrack Supabase environment variables.");
+  const { data, error } = await supabase.functions.invoke("admin-set-staff-password", {
+    body: { businessId, membershipId, password },
+  });
+  if (error) {
+    let message = "The password could not be changed. Please try again.";
+    try {
+      const detail = await error.context?.json?.();
+      if (detail?.error) message = detail.error;
+    } catch {
+      // Keep the generic message when the function returned no readable error body.
+    }
+    throw new Error(message);
+  }
+  return data;
+}
+
 export async function setEmployeeStatus(businessId, membershipId, status) {
   const { error } = await biztrackDb().rpc("set_member_status", {
     p_business: businessId,

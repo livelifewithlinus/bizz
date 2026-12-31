@@ -8,6 +8,23 @@
 .role-tabs button.active{color:#205c3e;border-bottom-color:#39875a;font-weight:700}
 .role-message{padding:11px 13px;border-radius:9px;font-size:12px;margin:12px 0}
 .role-message.error{background:#fff1ef;color:#a34438}.role-message.success{background:#eff8f0;color:#286443}
+.role-share-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;border:1px solid #cfe3d4;border-radius:11px;background:#f3faf4;padding:13px;margin:12px 0}
+.role-share-card>div:first-child{display:grid;gap:4px;min-width:0}
+.role-share-card b{font-size:12px;color:#1f4d33}
+.role-share-card small{font-size:11px;line-height:1.5;color:#5c7264}
+.role-share-card code{justify-self:start;font:700 15px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.5px;background:#fff;border:1px solid #d7e6da;border-radius:7px;padding:7px 10px;color:#173b2c;user-select:all;word-break:break-all}
+.role-share-actions{display:flex;flex-wrap:wrap;gap:7px}
+.member-password{display:grid;gap:10px;border:1px solid #dfe8e0;border-radius:10px;background:#f8faf8;padding:12px;margin-top:12px}
+.member-password-head{display:grid;gap:3px}
+.member-password-head b{font-size:12px;color:#234333}
+.member-password-head small,.member-password-hint{font-size:11px;line-height:1.5;color:#78867e;margin:0}
+.member-password-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.member-password-fields>div{display:grid;gap:5px;min-width:0}
+.member-password-fields label{font-size:11px;font-weight:700;color:#385443}
+.member-password-fields input{height:38px;min-width:0;border:1px solid #dfe8e0;border-radius:8px;background:#fff;padding:0 10px;font:inherit;font-size:12px;color:#234333}
+.member-password-actions{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.member-password-actions .primary{margin-left:auto}
+@media(max-width:700px){.member-password-fields{grid-template-columns:1fr}.member-password-actions .primary{margin-left:0;width:100%;justify-content:center}}
 .role-layout{display:grid;grid-template-columns:minmax(190px,245px) minmax(0,1fr);gap:17px;align-items:start}
 .role-list-panel,.role-editor,.role-employee-card{border:1px solid #e4ebe5;border-radius:12px;background:#fff;padding:14px;min-width:0}
 .role-subheading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
