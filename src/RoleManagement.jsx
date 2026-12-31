@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Archive, Check, ChevronRight, Clock3, Copy, LayoutDashboard, MailPlus, Plus, RefreshCw, ShieldCheck, UserMinus, UserPlus, Users } from "lucide-react";
-import { biztrackDb, createEmployeeInvitation, supabaseConfigured } from "./lib/supabase.js";
+import { Archive, Check, ChevronRight, Clock3, Copy, KeyRound, LayoutDashboard, MailPlus, Plus, RefreshCw, ShieldCheck, UserMinus, UserPlus, Users } from "lucide-react";
+import { biztrackDb, createEmployeeInvitation, setStaffPassword, supabaseConfigured } from "./lib/supabase.js";
 import {
   CORE_ROLES,
   loadLocalRoleSnapshot,
@@ -27,6 +27,28 @@ const TABS = [
 ];
 const errorMessage = error => error?.message || "The change could not be saved. Please try again.";
 const isProtectedRole = role => Boolean(role && (role.is_core || role.is_default));
+const PASSWORD_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const PASSWORD_DIGITS = "23456789";
+const PASSWORD_CHARS = PASSWORD_LETTERS + PASSWORD_DIGITS;
+
+function generatePassword(length = 14) {
+  const bytes = crypto.getRandomValues(new Uint32Array(length + 2));
+  const chars = [PASSWORD_LETTERS[bytes[0] % PASSWORD_LETTERS.length], PASSWORD_DIGITS[bytes[1] % PASSWORD_DIGITS.length]];
+  for (let i = 2; i < length; i++) chars.push(PASSWORD_CHARS[bytes[i] % PASSWORD_CHARS.length]);
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = bytes[i] % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
+
+function passwordProblem(password, confirm) {
+  if (password.length < 8) return "Use at least 8 characters.";
+  if (password.length > 72) return "Use 72 characters or fewer.";
+  if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) return "Include at least one letter and one number.";
+  if (password !== confirm) return "The passwords do not match.";
+  return "";
+}
 
 async function loadCloudSnapshot(businessId) {
   const db=biztrackDb();
@@ -84,6 +106,8 @@ export default function RoleManagement({ businessId, ownerName, ownerEmail }) {
   const [employeeFilter,setEmployeeFilter] = useState(null);
   const [memberDrafts,setMemberDrafts] = useState({}), [busy,setBusy] = useState(false), [loading,setLoading] = useState(true);
   const [notice,setNotice] = useState(""), [error,setError] = useState("");
+  const [passwordMemberId,setPasswordMemberId] = useState(""), [passwordDraft,setPasswordDraft] = useState({password:"",confirm:""}), [revealPassword,setRevealPassword] = useState(false);
+  const [passwordShare,setPasswordShare] = useState(null), [copiedPassword,setCopiedPassword] = useState(false);
 
   const load = useCallback(async () => {
     if (!localMode && !businessId) return;
@@ -119,7 +143,10 @@ export default function RoleManagement({ businessId, ownerName, ownerEmail }) {
   useEffect(()=>{setRenameValue(selectedRole?.name||"")},[selectedRoleId,selectedRole?.name]);
   useEffect(()=>{setDuplicateValue(selectedRole?`${selectedRole.name} copy`:"")},[selectedRoleId,selectedRole?.name]);
 
-  function clearMessages(){setError("");setNotice("")}
+  function clearMessages(){
+    setError("");setNotice("");
+    setPasswordMemberId("");setPasswordDraft({password:"",confirm:""});setRevealPassword(false);setPasswordShare(null);setCopiedPassword(false);
+  }
   function goTab(next){setTab(next);setEmployeeFilter(null);clearMessages()}
   function openRole(roleId){
     if(roleId&&roles.some(role=>role.id===roleId))setSelectedRoleId(roleId);
@@ -255,6 +282,43 @@ export default function RoleManagement({ businessId, ownerName, ownerEmail }) {
     }
     catch(e){setError(errorMessage(e))}finally{setBusy(false)}
   }
+  function openPasswordForm(member){
+    if(passwordMemberId===member.id){clearMessages();return}
+    clearMessages();
+    setPasswordMemberId(member.id);
+  }
+  function generateDraftPassword(){
+    const password=generatePassword();
+    setError("");setNotice("");
+    setPasswordDraft({password,confirm:password});
+    setRevealPassword(true);
+  }
+  async function savePassword(event,member){
+    event.preventDefault();
+    const {password,confirm}=passwordDraft;
+    const problem=passwordProblem(password,confirm);
+    if(problem){setError(problem);return}
+    clearMessages();
+    setBusy(true);
+    try{
+      await setStaffPassword(businessId,member.id,password);
+      const name=member.profile?.full_name||"employee";
+      await load();
+      setNotice(`Password updated for ${name}.`);
+      setPasswordShare({name,password});
+    }
+    catch(e){setError(errorMessage(e))}finally{setBusy(false)}
+  }
+  async function copySharedPassword(){
+    if(!passwordShare)return;
+    try{
+      await navigator.clipboard.writeText(passwordShare.password);
+      setCopiedPassword(true);
+      window.setTimeout(()=>setCopiedPassword(false),2000);
+    }catch{
+      setError("Copy failed. Select the password and copy it manually.");
+    }
+  }
   function togglePermission(key,enabled){setDraftPermissions(current=>enabled?[...new Set([...current,key])]:current.filter(x=>x!==key))}
   async function changeOverride(member,key,value){
     setBusy(true);setError("");setNotice("");
@@ -288,6 +352,10 @@ export default function RoleManagement({ businessId, ownerName, ownerEmail }) {
     </nav>
     {error&&<div className="role-message error" role="alert">{error}</div>}
     {notice&&<div className="role-message success" role="status">{notice}</div>}
+    {passwordShare&&<div className="role-share-card" role="status">
+      <div><b>New password for {passwordShare.name}</b><small>Copy it now and hand it over privately. It disappears when you dismiss this message and is never saved in this console.</small><code>{passwordShare.password}</code></div>
+      <div className="role-share-actions"><button type="button" className="primary" onClick={copySharedPassword}>{copiedPassword?<Check size={14}/>:<Copy size={14}/>} {copiedPassword?"Copied":"Copy password"}</button><button type="button" className="subtle-btn" onClick={()=>{setPasswordShare(null);setCopiedPassword(false)}}>Dismiss</button></div>
+    </div>}
     {loading?<div className="role-empty">Loading workspace access settings…</div>:<>
       {tab==="dashboard"&&<RolesDashboard model={dashboard} localMode={localMode} onOpenRole={openRole} onOpenRoles={openRoles} onOpenEmployees={openEmployees} onOpenAudit={openAudit}/>}
       {tab==="roles"&&<>
@@ -340,9 +408,22 @@ export default function RoleManagement({ businessId, ownerName, ownerEmail }) {
         </div>}
         {employeeFilter&&<div className="role-filter-bar"><span>Showing: <b>{employeeFilterLabel}</b></span><button type="button" className="subtle-btn" onClick={()=>setEmployeeFilter(null)}>Clear filter</button></div>}
         {!visibleMembers.length?<div className="role-empty">{employeeFilter?"No employees match this filter.":localMode?"No employees on the local staff roster yet.":"No employees have joined this workspace yet."}</div>:visibleMembers.map(member=>{const selected=memberDrafts[member.id]||[];const selectedRoles=selected.map(id=>roles.find(role=>role.id===id)).filter(Boolean);return <article className={"role-employee-card"+(member.status==="suspended"?" suspended":"")} key={member.id}>
-          <div className="role-employee-head"><div><b>{member.profile?.full_name||"Team member"}</b><small>{member.status} · joined {new Date(member.joined_at).toLocaleDateString()}</small></div><div className="role-employee-actions"><span className="role-tag">{selectedRoles.length?selectedRoles.map(role=>role.name).join(" + "):"No role"}</span>{member.status==="active"&&<button type="button" className="subtle-btn" disabled={busy} onClick={()=>changeMemberStatus(member)}>Suspend</button>}{member.status==="suspended"&&<button type="button" className="subtle-btn" disabled={busy} onClick={()=>changeMemberStatus(member)}>Reactivate</button>}<button type="button" className="danger-outline" disabled={busy} onClick={()=>removeMember(member)}><UserMinus size={14}/> Remove</button></div></div>
+          <div className="role-employee-head"><div><b>{member.profile?.full_name||"Team member"}</b><small>{member.status} · joined {new Date(member.joined_at).toLocaleDateString()}</small></div><div className="role-employee-actions"><span className="role-tag">{selectedRoles.length?selectedRoles.map(role=>role.name).join(" + "):"No role"}</span>{member.status==="active"&&<button type="button" className="subtle-btn" disabled={busy} onClick={()=>changeMemberStatus(member)}>Suspend</button>}{member.status==="suspended"&&<button type="button" className="subtle-btn" disabled={busy} onClick={()=>changeMemberStatus(member)}>Reactivate</button>}{!localMode&&<button type="button" className="subtle-btn" disabled={busy} aria-expanded={passwordMemberId===member.id} aria-controls={`biztrack-password-${member.id}`} onClick={()=>openPasswordForm(member)}><KeyRound size={14}/> Password</button>}<button type="button" className="danger-outline" disabled={busy} onClick={()=>removeMember(member)}><UserMinus size={14}/> Remove</button></div></div>
           <div className="role-assign-grid">{assignableRoles.map(r=><label key={r.id} className="role-assign-option"><input type="checkbox" checked={selected.includes(r.id)} onChange={e=>setMemberDrafts(current=>({...current,[member.id]:e.target.checked?[...selected,r.id]:selected.filter(id=>id!==r.id)}))}/>{r.name}</label>)}</div>
           <div className="role-save-row"><span>At least one role required</span><button type="button" className="primary" disabled={busy||!selected.length} onClick={()=>saveMemberRoles(member)}><Check size={15}/> Save assignment</button></div>
+          {!localMode&&passwordMemberId===member.id&&<form id={`biztrack-password-${member.id}`} className="member-password" onSubmit={event=>savePassword(event,member)}>
+            <div className="member-password-head"><b>Set a new password</b><small>{member.profile?.full_name||"This employee"} keeps the same role and access, but signs in with this new password from now on.</small></div>
+            <div className="member-password-fields">
+              <div><label htmlFor={`biztrack-pw-${member.id}`}>New password</label><input id={`biztrack-pw-${member.id}`} type={revealPassword?"text":"password"} autoComplete="new-password" value={passwordDraft.password} onChange={event=>setPasswordDraft(current=>({...current,password:event.target.value}))} placeholder="At least 8 characters" minLength={8} maxLength={72} required aria-describedby={`biztrack-pw-hint-${member.id}`}/></div>
+              <div><label htmlFor={`biztrack-pw-confirm-${member.id}`}>Confirm password</label><input id={`biztrack-pw-confirm-${member.id}`} type={revealPassword?"text":"password"} autoComplete="new-password" value={passwordDraft.confirm} onChange={event=>setPasswordDraft(current=>({...current,confirm:event.target.value}))} placeholder="Repeat the password" minLength={8} maxLength={72} required/></div>
+            </div>
+            <p className="member-password-hint" id={`biztrack-pw-hint-${member.id}`}>Use 8 to 72 characters with at least one letter and one number. Only the workspace Owner can change staff passwords.</p>
+            <div className="member-password-actions">
+              <button type="button" className="subtle-btn" disabled={busy} onClick={generateDraftPassword}><RefreshCw size={13}/> Generate password</button>
+              <button type="button" className="subtle-btn" disabled={busy} aria-pressed={revealPassword} onClick={()=>setRevealPassword(current=>!current)}>{revealPassword?"Hide":"Show"} password</button>
+              <button type="submit" className="primary" disabled={busy||!passwordDraft.password||!passwordDraft.confirm}><KeyRound size={14}/> Save password</button>
+            </div>
+          </form>}
           <details className="member-overrides" key={employeeFilter?.kind==="overrides"?"open":"closed"} open={employeeFilter?.kind==="overrides"||undefined}><summary>Individual permission overrides</summary>
             <p>Choose whether this employee inherits the role result, is explicitly allowed, or is explicitly denied.</p>
             {permissionGroups.map(group=><div className="override-group" key={group.title}><b>{group.title}</b>{group.items.map(permission=><label key={permission.permission_key}><span>{permission.description||permission.permission_key}</span><select value={(memberOverrides[member.id]||{})[permission.permission_key]||"inherit"} disabled={busy} onChange={e=>changeOverride(member,permission.permission_key,e.target.value)}><option value="inherit">Use role permissions</option><option value="allow">Allow</option><option value="deny">Deny</option></select></label>)}</div>)}
